@@ -60,6 +60,7 @@ type Config struct {
 	BashTimeout      int       `json:"bash_timeout"`
 	SystemPromptFile string    `json:"system_prompt_file"`
 	SystemPrompt     string    `json:"-"`
+	NoTools          bool      `json:"-"`
 	systemPromptPath string
 	SubagentProfiles []string                  `json:"subagent_profiles"`
 	UseFor           string                    `json:"use_for"`
@@ -135,6 +136,8 @@ type Options struct {
 	Model            string
 	Effort           string
 	SystemPromptFile string
+	SystemPrompt     string
+	NoTools          bool
 	Subagent         bool
 }
 
@@ -184,9 +187,12 @@ func Resolve(o Options) (Config, error) {
 	if o.SystemPromptFile != "" {
 		c.SystemPromptFile, where = o.SystemPromptFile, "-system-prompt-file"
 	}
-	if err := c.loadSystemPrompt(filepath.Dir(path)); err != nil {
+	if o.SystemPrompt != "" {
+		c.SystemPromptFile, c.systemPromptPath, c.SystemPrompt = "", "", o.SystemPrompt
+	} else if err := c.loadSystemPrompt(filepath.Dir(path)); err != nil {
 		return c, fmt.Errorf("%s: %w", where, err)
 	}
+	c.NoTools = o.NoTools
 	c.applyDefaults()
 	if err := c.validate(); err != nil {
 		return c, fmt.Errorf("%s: %w", c.source, err)
@@ -198,7 +204,7 @@ func Resolve(o Options) (Config, error) {
 		return c, fmt.Errorf("%s: %w", c.source, err)
 	}
 	self := SubagentChoice{Name: SelfChoice, Model: c.Model, Effort: profileEffort, UseFor: c.UseFor, Self: true}
-	subagents, err := base.subagentChoices(c.SubagentProfiles, self, filepath.Dir(path), o.SystemPromptFile == "")
+	subagents, err := base.subagentChoices(c.SubagentProfiles, self, filepath.Dir(path), o.SystemPromptFile == "" && o.SystemPrompt == "")
 	if err != nil {
 		return c, fmt.Errorf("%s: %w", c.source, err)
 	}

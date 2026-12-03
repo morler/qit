@@ -142,6 +142,11 @@ func TestSubagentArgs(t *testing.T) {
 	if args != "-q x -json -p haiku -effort max -config /c.json -system-prompt-file /x/prompt.md -project" {
 		t.Errorf("profile args in project mode %q", args)
 	}
+	r.SystemPromptFile, r.SystemPrompt = "", "be brief"
+	args = strings.Join(r.Args(tools.SubagentTask{Prompt: "x", Model: "m"}), " ")
+	if args != "-q x -json -model m -provider openrouter -p p -config /c.json -system-prompt be brief -project" {
+		t.Errorf("inline prompt args %q", args)
+	}
 }
 
 func TestTrustAnswer(t *testing.T) {

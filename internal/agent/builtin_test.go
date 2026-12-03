@@ -143,3 +143,27 @@ func TestStaticPromptIsDirectoryFree(t *testing.T) {
 		t.Errorf("wrong base prompt or skills intro:\n%s", static)
 	}
 }
+
+func TestNoToolsPromptHasNoSkillsOrScratch(t *testing.T) {
+	isolateHome(t)
+	proj := t.TempDir()
+	if err := os.WriteFile(filepath.Join(proj, "AGENTS.md"), []byte("house rules"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{SkillDirs: []string{".claude/skills"}, InstructionFile: []string{"AGENTS.md"}, NoTools: true}
+	scratch := filepath.Join(t.TempDir(), "s", "x")
+	skills, p := LoadPrompt(proj, cfg, scratch)
+	if len(skills) != 0 || strings.Contains(p.Text, "qi-config") || strings.Contains(p.Text, "Scratch directory") {
+		t.Errorf("skills or scratch in a no-tools prompt: %d %q", len(skills), p.Text)
+	}
+	if !strings.HasPrefix(p.Text, noToolsPrompt) || !strings.Contains(p.Text, "house rules") || strings.Contains(p.Text, "bash()") {
+		t.Errorf("no-tools prompt %q", p.Text)
+	}
+	if _, err := os.Stat(scratch); err == nil {
+		t.Error("scratch dir created without tools")
+	}
+	cfg.SystemPrompt = "custom"
+	if _, p := LoadPrompt(proj, cfg, ""); !strings.HasPrefix(p.Text, "custom\n") {
+		t.Errorf("-system-prompt with -no-tools: %q", p.Text)
+	}
+}

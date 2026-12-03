@@ -31,6 +31,8 @@ type options struct {
 	project          bool
 	yolo             bool
 	noHooks          bool
+	noTools          bool
+	systemPrompt     string
 	sessionID        string
 	pickSession      bool
 	resumeID         string
@@ -75,7 +77,7 @@ func run(o options) error {
 	cfg.DefaultCacheTTL(headless)
 	var manager *mcp.Manager
 	var extra []*tools.Function
-	if len(cfg.MCP) > 0 {
+	if len(cfg.MCP) > 0 && !cfg.NoTools {
 		manager = mcp.NewManager(cfg.MCP)
 		defer manager.Close()
 		extra = tools.MCPFuncs(manager)
@@ -127,8 +129,13 @@ func run(o options) error {
 }
 
 func checkJSON(o options, headless bool) error {
-	if o.json && !headless {
+	switch {
+	case o.json && !headless:
 		return errors.New("-json works only with -q or piped stdin")
+	case o.noTools && !headless:
+		return errors.New("-no-tools works only with -q or piped stdin")
+	case o.noTools && (o.cont || o.pickSession || o.resumeID != "" || o.sessionID != ""):
+		return errors.New("-no-tools starts a new session; it can't continue one (-c, -r, -session-id)")
 	}
 	return nil
 }
@@ -242,7 +249,7 @@ func resolveConfig(o options) (config.Config, parentEnv, error) {
 	if err != nil {
 		return config.Config{}, parent, err
 	}
-	cfg, err := config.Resolve(config.Options{Path: o.configPath, Profile: o.profile, Provider: o.provider, Model: o.model, Effort: o.effort, SystemPromptFile: o.systemPromptFile, Subagent: parent.sub})
+	cfg, err := config.Resolve(config.Options{Path: o.configPath, Profile: o.profile, Provider: o.provider, Model: o.model, Effort: o.effort, SystemPromptFile: o.systemPromptFile, SystemPrompt: o.systemPrompt, NoTools: o.noTools, Subagent: parent.sub})
 	if err != nil {
 		return cfg, parent, err
 	}
@@ -316,11 +323,14 @@ func startMode(o options, cfg config.Config) config.Mode {
 
 func buildAgent(cfg config.Config, o options, cwd string, p llm.Provider, display agent.Display, headless, isSub bool, extra ...*tools.Function) (*agent.Agent, *agent.SubagentRunner) {
 	opts := agent.Options{Config: cfg, Cwd: cwd, Provider: p, UI: display, Headless: headless, Mode: startMode(o, cfg)}
+	if cfg.NoTools {
+		return agent.New(opts), nil
+	}
 	funcs := []*tools.Function{tools.Read(), tools.Write(), tools.Edit(), tools.Bash(), tools.JobsFunc()}
 	var runner *agent.SubagentRunner
 	if !isSub {
 		access := config.Access{ProjectWritable: cfg.ProjectWritable, ReadOnlyAllow: cfg.ReadOnlyAllow, HookFiles: agent.ExpandPaths(agent.ProjectRoots(cwd), cfg.HookFiles)}
-		runner = &agent.SubagentRunner{ConfigPath: o.configPath, Profile: cfg.Profile, Provider: cfg.Provider, SystemPromptFile: o.systemPromptFile, Cwd: cwd, MCP: cfg.MCP, Access: access}
+		runner = &agent.SubagentRunner{ConfigPath: o.configPath, Profile: cfg.Profile, Provider: cfg.Provider, SystemPromptFile: o.systemPromptFile, SystemPrompt: o.systemPrompt, Cwd: cwd, MCP: cfg.MCP, Access: access}
 		opts.Subagent = runner.Run
 		funcs = append(funcs, tools.Subagent(cfg.SubagentChoices()))
 	}

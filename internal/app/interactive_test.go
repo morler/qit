@@ -482,7 +482,16 @@ func TestJSONNeedsHeadless(t *testing.T) {
 	if err := checkJSON(options{json: true}, false); err == nil || !strings.Contains(err.Error(), "-json works only with -q") {
 		t.Errorf("interactive -json: %v", err)
 	}
-	if checkJSON(options{json: true, query: "x"}, true) != nil || checkJSON(options{}, false) != nil {
+	if err := checkJSON(options{noTools: true}, false); err == nil || !strings.Contains(err.Error(), "-no-tools works only with -q") {
+		t.Errorf("interactive -no-tools: %v", err)
+	}
+	for _, o := range []options{{cont: true}, {pickSession: true}, {resumeID: "x"}, {sessionID: "x"}} {
+		o.noTools = true
+		if err := checkJSON(o, true); err == nil || !strings.Contains(err.Error(), "can't continue") {
+			t.Errorf("-no-tools resuming %+v: %v", o, err)
+		}
+	}
+	if checkJSON(options{json: true, query: "x"}, true) != nil || checkJSON(options{}, false) != nil || checkJSON(options{noTools: true}, true) != nil {
 		t.Error("valid combinations rejected")
 	}
 }

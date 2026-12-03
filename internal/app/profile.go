@@ -11,7 +11,7 @@ import (
 )
 
 func (r *repl) resolve(profile string) (config.Config, error) {
-	return config.Resolve(config.Options{Path: r.opts.configPath, Profile: profile, Provider: r.opts.provider, Effort: r.opts.effort, SystemPromptFile: r.opts.systemPromptFile})
+	return config.Resolve(config.Options{Path: r.opts.configPath, Profile: profile, Provider: r.opts.provider, Effort: r.opts.effort, SystemPromptFile: r.opts.systemPromptFile, SystemPrompt: r.opts.systemPrompt, NoTools: r.opts.noTools})
 }
 
 func (r *repl) switchProfile(name string) error {

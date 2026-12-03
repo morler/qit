@@ -148,11 +148,14 @@ func firstDiff(want, got string) string {
 func TestRequestBodiesPinned(t *testing.T) {
 	cases := []struct {
 		provider, reply, golden string
+		noTools                 bool
 	}{
-		{"anth", anthropicReply, "request-anthropic.json"},
-		{"or", openAIReply, "request-openrouter.json"},
-		{"oa", openAIReply, "request-openai.json"},
-		{"rs", responsesReply, "request-responses.json"},
+		{"anth", anthropicReply, "request-anthropic.json", false},
+		{"or", openAIReply, "request-openrouter.json", false},
+		{"oa", openAIReply, "request-openai.json", false},
+		{"rs", responsesReply, "request-responses.json", false},
+		{"anth", anthropicReply, "request-anthropic-no-tools.json", true},
+		{"rs", responsesReply, "request-responses-no-tools.json", true},
 	}
 	for _, c := range cases {
 		t.Run(c.golden, func(t *testing.T) {
@@ -164,6 +167,7 @@ func TestRequestBodiesPinned(t *testing.T) {
 			cfg := pinConfig(t, dir, c.provider)
 			cfg.BaseURL = strings.Replace(cfg.BaseURL, "http://placeholder", srv.URL, 1)
 			cwd := t.TempDir()
+			cfg.NoTools = c.noTools
 			a := pinAgent(t, cfg, cwd)
 			if _, _, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: "and now?"}}); err != nil {
 				t.Fatal(err)
@@ -184,6 +188,8 @@ func pinAgent(t *testing.T, cfg config.Config, cwd string) *agent.Agent {
 	a, _ := buildAgent(cfg, options{}, cwd, newProvider(cfg, key), devNullPrinter(t), true, false, tools.MCPFuncs(mcp.NewManager(cfg.MCP))...)
 	_, sys := agent.LoadPrompt(cwd, cfg, "")
 	a.SetSystem(sys)
-	setMessages(a, pinHistory(cfg))
+	if !cfg.NoTools {
+		setMessages(a, pinHistory(cfg))
+	}
 	return a
 }

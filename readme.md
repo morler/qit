@@ -56,7 +56,7 @@ Top-level keys apply to every profile; a profile overrides them. `qi -p opus` pi
 
 A provider's `api` picks the wire protocol: `openai` (chat completions, the default; OpenAI, OpenRouter and compatible servers), `responses` (the OpenAI Responses API, which some models need for tools with reasoning, e.g. `openai.gpt-6.2-sol` on Bedrock at `https://bedrock-mantle.us-east-1.api.aws/openai/v1`) or `anthropic`.
 
-`"system_prompt_file": "prompt.md"` (top level or in a profile; relative to the config directory) replaces the built-in base prompt; instruction files, skills and the environment block are still added. `/profile` switches to the new profile's prompt and `/reload` re-reads the file after you edit it. `qi -system-prompt-file f` does the same for one run, wins over every profile, and is passed to subagents.
+`"system_prompt_file": "prompt.md"` (top level or in a profile; relative to the config directory) replaces the built-in base prompt; instruction files, skills and the environment block are still added. `/profile` switches to the new profile's prompt and `/reload` re-reads the file after you edit it. `qi -system-prompt-file f` does the same for one run, wins over every profile, and is passed to subagents; `qi -system-prompt "text"` does it with the text itself.
 
 Every key is described in [`internal/config/schema.json`](internal/config/schema.json). `qi -check-config` checks the config without calling any API. Or just ask qi to change a setting: the built-in `qi-config` skill knows the format.
 
@@ -96,6 +96,7 @@ qi -r [id]                     # pick a session to resume, or resume <id>
 qi -q "fix the failing test"   # one prompt, answer on stdout
 qi -q "list files" -json       # stream the session entries (meta, message, compaction, drop, usage) as JSON lines on stdout; with -c or -r <id>, the meta line then this run's entries
 git diff | qi -q "review this"
+cat notes.md | qi -no-tools -q "summarize"   # no tools: one answer from the prompt and stdin, no files read, nothing run
 ```
 
 Keys: shift+tab cycles yolo, read-only and project, ctrl+g opens `$EDITOR`, ctrl+r searches past prompts, `@` picks files, alt+c copies the session id (on macOS the terminal must send Option as Alt), alt+enter adds a newline, esc or ctrl+c stops the agent. Text typed while it works is sent with the next tool results.
