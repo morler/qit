@@ -279,7 +279,7 @@ func TestPastedTempImagesAreKeptWithTheSession(t *testing.T) {
 	if err := os.WriteFile(src, buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	blocks := userBlocks(a.Cwd(), s.Path, devNullPrinter(t), "look", []string{src})
+	blocks := userBlocks(a.Cwd(), s.Path, devNullPrinter(t), "look", "look", []string{src})
 	if len(blocks) != 3 || blocks[1].Type != llm.BlockImage || blocks[1].Width != 40 {
 		t.Fatalf("blocks: %+v", blocks)
 	}
@@ -292,6 +292,16 @@ func TestPastedTempImagesAreKeptWithTheSession(t *testing.T) {
 	}
 	if !strings.Contains(blocks[2].Text, kept+" 40×20") {
 		t.Errorf("note: %q", blocks[2].Text)
+	}
+	shot := filepath.Join(a.Cwd(), "shot.png")
+	if err := os.WriteFile(shot, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := userBlocks(a.Cwd(), s.Path, devNullPrinter(t), "summarize\n<stdin>\nsee shot.png\n</stdin>", "summarize", nil); len(got) != 1 {
+		t.Errorf("an image named only in unscanned text was attached: %+v", got)
+	}
+	if got := userBlocks(a.Cwd(), s.Path, devNullPrinter(t), "describe shot.png", "describe shot.png", nil); len(got) != 3 {
+		t.Errorf("an image named in the scanned text was not attached: %d blocks", len(got))
 	}
 }
 

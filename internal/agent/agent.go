@@ -453,7 +453,7 @@ func (a *Agent) Turn(ctx context.Context, blocks []llm.Block) (string, TurnStats
 		if maxRounds > 0 && round >= maxRounds {
 			return "", stats, fmt.Errorf("stopped after %d model requests (max_rounds)", maxRounds)
 		}
-		if !compactFailed && a.needsCompaction() {
+		if !compactFailed && a.conv.tool != nil && a.needsCompaction() {
 			if err := a.compact(ctx, compactOpts{auto: true, midTurn: true}); err != nil {
 				compactFailed = true
 				a.ui.Error("compaction failed: " + err.Error())
@@ -462,7 +462,7 @@ func (a *Agent) Turn(ctx context.Context, blocks []llm.Block) (string, TurnStats
 		a.evictImages()
 		msg, usage, err := a.stream(ctx)
 		a.ui.EndBlock()
-		if err != nil && !overflowRetried && ctx.Err() == nil && contextTooLong(err) {
+		if err != nil && !overflowRetried && ctx.Err() == nil && contextTooLong(err) && a.conv.tool != nil {
 			overflowRetried = true
 			a.ui.Info("context too long for the model; compacting and retrying")
 			cerr := a.compact(ctx, compactOpts{midTurn: true, overflow: true})

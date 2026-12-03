@@ -519,3 +519,17 @@ func TestCompactionRetriesATransientFailure(t *testing.T) {
 		t.Errorf("compaction after one reset: %v, %d calls", err, len(p.Requests()))
 	}
 }
+
+func TestNoToolsOverflowFailsWithoutCompacting(t *testing.T) {
+	t.Parallel()
+	p := &llmtest.Provider{Reply: llmtest.Steps(overflow, reply(llmtest.Text("SUMMARY")))}
+	o := agentOptions(t, p, nopDisplay{})
+	o.Tool, o.Headless = nil, true
+	a := New(o)
+	if _, _, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: "huge stdin"}}); !contextTooLong(err) {
+		t.Fatalf("want the overflow error, got %v", err)
+	}
+	if len(p.Requests()) != 1 || isSummaryRequest(p.Request(0)) {
+		t.Errorf("a no-tools turn must not compact: %d requests", len(p.Requests()))
+	}
+}

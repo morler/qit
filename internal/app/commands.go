@@ -379,9 +379,9 @@ type notifier interface {
 	Error(string)
 }
 
-func userBlocks(cwd, sessionPath string, ui notifier, text string, images []string) []llm.Block {
+func userBlocks(cwd, sessionPath string, ui notifier, text, scan string, images []string) []llm.Block {
 	blocks := []llm.Block{{Type: llm.BlockText, Text: text}}
-	for _, tok := range pathTokens(text) {
+	for _, tok := range pathTokens(scan) {
 		if tools.ImageType(tok) == "" {
 			continue
 		}

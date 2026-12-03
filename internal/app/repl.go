@@ -162,7 +162,7 @@ func (r *repl) run() error {
 		}
 		if text != "" {
 			draft = r.turn(func(ctx context.Context) ([]llm.Block, error) {
-				return submitPrompt(ctx, r.agent, r.display, r.hooks, text, images...)
+				return submitPrompt(ctx, r.agent, r.display, r.hooks, text, text, images...)
 			}, draft)
 		}
 		draft = r.runQueued(draft)
@@ -394,7 +394,7 @@ func (q *submitQueue) wait() {
 }
 
 func (r *repl) queueMessage(ctx context.Context, s string) {
-	blocks, err := submitPrompt(ctx, r.agent, r.display, r.hooks, s)
+	blocks, err := submitPrompt(ctx, r.agent, r.display, r.hooks, s, s)
 	if err != nil {
 		r.display.Error(err.Error())
 		return

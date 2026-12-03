@@ -122,7 +122,11 @@ func run(o options) error {
 		if err != nil {
 			return err
 		}
-		return runHeadless(a, display, hooks, prompt, o.json)
+		scan := prompt
+		if cfg.NoTools {
+			scan = o.query
+		}
+		return runHeadless(a, display, hooks, prompt, scan, o.json)
 	}
 	r := &repl{agent: a, display: display, skills: skills, commands: agent.LoadCommands(roots), hooks: hooks, runner: runner, opts: o, mcp: manager, prices: defaultPrices()}
 	return r.run()
@@ -293,7 +297,7 @@ func userHookFiles(files []string) []string {
 	return user
 }
 
-func submitPrompt(ctx context.Context, a *agent.Agent, display notifier, hooks *agent.Hooks, prompt string, images ...string) ([]llm.Block, error) {
+func submitPrompt(ctx context.Context, a *agent.Agent, display notifier, hooks *agent.Hooks, prompt, scan string, images ...string) ([]llm.Block, error) {
 	blocked, reason, extra := hooks.UserPromptSubmit(ctx, prompt)
 	if blocked {
 		return nil, fmt.Errorf("prompt blocked by hook: %s", reason)
@@ -302,7 +306,7 @@ func submitPrompt(ctx context.Context, a *agent.Agent, display notifier, hooks *
 	if s := a.Session(); s != nil {
 		sessionPath = s.Path
 	}
-	blocks := userBlocks(a.Cwd(), sessionPath, display, prompt, images)
+	blocks := userBlocks(a.Cwd(), sessionPath, display, prompt, scan, images)
 	if extra != "" {
 		blocks = append(blocks, llm.Block{Type: llm.BlockText, Text: llm.HookContext(extra)})
 	}
