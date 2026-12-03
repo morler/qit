@@ -156,6 +156,7 @@ func TestRequestBodiesPinned(t *testing.T) {
 		{"rs", responsesReply, "request-responses.json", false},
 		{"anth", anthropicReply, "request-anthropic-no-tools.json", true},
 		{"rs", responsesReply, "request-responses-no-tools.json", true},
+		{"or", openAIReply, "request-openrouter-no-tools.json", true},
 	}
 	for _, c := range cases {
 		t.Run(c.golden, func(t *testing.T) {
