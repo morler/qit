@@ -482,8 +482,11 @@ func TestMalformedHookFileFailsStartup(t *testing.T) {
 	}
 	missing := filepath.Join(home, "missing.json")
 	h, _, err := loadHooks([]string{home}, []string{missing, "~/.claude/settings.local.json"}, true, false, devNullPrinter(t))
-	if err != nil || !h.Empty() {
-		t.Errorf("missing hook files: %v", err)
+	if err != nil || !h.Empty() || !h.Headless {
+		t.Errorf("missing hook files: %v, headless %v", err, h.Headless)
+	}
+	if h, _, _ := loadHooks([]string{home}, []string{missing}, false, false, devNullPrinter(t)); h.Headless {
+		t.Error("interactive hooks marked headless")
 	}
 }
 

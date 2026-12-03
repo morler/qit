@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -293,7 +294,8 @@ func hookTimeout(c hookCmd) time.Duration {
 func (h *Hooks) command(ctx context.Context, c hookCmd, input []byte) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Command)
 	cmd.Dir = h.Cwd
-	cmd.Env = append(os.Environ(), "CLAUDE_PROJECT_DIR="+h.Cwd, "QI=1")
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "QI_HEADLESS=") })
+	cmd.Env = append(env, "CLAUDE_PROJECT_DIR="+h.Cwd, "QI=1")
 	if h.Headless {
 		cmd.Env = append(cmd.Env, "QI_HEADLESS=1")
 	}
