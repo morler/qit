@@ -311,6 +311,8 @@ func submitPrompt(ctx context.Context, a *agent.Agent, display notifier, hooks *
 
 func startMode(o options, cfg config.Config) config.Mode {
 	switch {
+	case cfg.NoTools:
+		return config.ModeYolo
 	case o.readOnly:
 		return config.ModeReadOnly
 	case o.project:

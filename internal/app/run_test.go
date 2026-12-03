@@ -245,12 +245,19 @@ func TestSystemPromptFlags(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("QI_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "config.json")
-	if err := os.WriteFile(path, []byte(`{"system_prompt_file": "missing.md"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"system_prompt_file": "missing.md", "mode": "project", "subagent_profiles": ["nope"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg, _, err := resolveConfig(options{configPath: path, systemPrompt: "inline", noTools: true})
 	if err != nil || cfg.SystemPrompt != "inline" || !cfg.NoTools {
 		t.Errorf("-system-prompt over a missing system_prompt_file: %q %v %v", cfg.SystemPrompt, cfg.NoTools, err)
+	}
+	cfg, _, err = resolveConfig(options{configPath: path, noTools: true, project: true})
+	if err != nil || cfg.SystemPrompt != "" || startMode(options{project: true}, cfg) != config.ModeYolo {
+		t.Errorf("-no-tools must ignore system_prompt_file, subagent_profiles and the mode: %q %v", cfg.SystemPrompt, err)
+	}
+	if _, err := parseArgs([]string{"-system-prompt", " ", "-q", "x"}, io.Discard); err == nil {
+		t.Error("blank -system-prompt accepted")
 	}
 }
 

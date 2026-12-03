@@ -184,8 +184,11 @@ func Resolve(o Options) (Config, error) {
 		c.ReasoningEffort = o.Effort
 	}
 	where := c.source + `: key "system_prompt_file"`
-	if o.SystemPromptFile != "" {
+	switch {
+	case o.SystemPromptFile != "":
 		c.SystemPromptFile, where = o.SystemPromptFile, "-system-prompt-file"
+	case o.NoTools:
+		c.SystemPromptFile = ""
 	}
 	if o.SystemPrompt != "" {
 		c.SystemPromptFile, c.systemPromptPath, c.SystemPrompt = "", "", o.SystemPrompt
@@ -197,7 +200,7 @@ func Resolve(o Options) (Config, error) {
 	if err := c.validate(); err != nil {
 		return c, fmt.Errorf("%s: %w", c.source, err)
 	}
-	if o.Subagent {
+	if o.Subagent || o.NoTools {
 		return c, nil
 	}
 	if err := c.checkSubagentProfiles(); err != nil {

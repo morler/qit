@@ -147,13 +147,23 @@ func TestStaticPromptIsDirectoryFree(t *testing.T) {
 func TestNoToolsPromptHasNoSkillsOrScratch(t *testing.T) {
 	isolateHome(t)
 	proj := t.TempDir()
+	skill := filepath.Join(proj, ".claude", "skills", "tidy")
+	if err := os.MkdirAll(skill, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("---\nname: tidy\ndescription: tidy things\n---\nbody"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(proj, "AGENTS.md"), []byte("house rules"), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if skills, _ := LoadPrompt(proj, config.Config{SkillDirs: []string{".claude/skills"}}, ""); len(skills) < 2 {
+		t.Fatalf("project skill not found with tools: %+v", skills)
 	}
 	cfg := config.Config{SkillDirs: []string{".claude/skills"}, InstructionFile: []string{"AGENTS.md"}, NoTools: true}
 	scratch := filepath.Join(t.TempDir(), "s", "x")
 	skills, p := LoadPrompt(proj, cfg, scratch)
-	if len(skills) != 0 || strings.Contains(p.Text, "qi-config") || strings.Contains(p.Text, "Scratch directory") {
+	if len(skills) != 0 || strings.Contains(p.Text, "qi-config") || strings.Contains(p.Text, "tidy") || strings.Contains(p.Text, "Scratch directory") {
 		t.Errorf("skills or scratch in a no-tools prompt: %d %q", len(skills), p.Text)
 	}
 	if !strings.HasPrefix(p.Text, noToolsPrompt) || !strings.Contains(p.Text, "house rules") || strings.Contains(p.Text, "bash()") {

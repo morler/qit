@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/paul-nameless/qi/internal/config"
 )
@@ -78,6 +79,9 @@ func parseArgs(args []string, out io.Writer) (cliArgs, error) {
 }
 
 func checkArgs(o *options) error {
+	if o.systemPrompt != "" && strings.TrimSpace(o.systemPrompt) == "" {
+		return errors.New("-system-prompt is empty")
+	}
 	if o.systemPrompt != "" && o.systemPromptFile != "" {
 		return errors.New("use -system-prompt or -system-prompt-file, not both")
 	}
