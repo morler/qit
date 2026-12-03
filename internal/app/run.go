@@ -273,6 +273,7 @@ func loadHooks(roots, configured []string, headless, isSub bool, display *ui.Pri
 	}
 	h := agent.NewHooks(roots[0], files)
 	h.Info = display.Info
+	h.Headless = headless
 	return h, skipped, nil
 }
 

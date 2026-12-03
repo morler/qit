@@ -413,3 +413,16 @@ func TestHookPayloadReadsSessionLive(t *testing.T) {
 		t.Errorf("payload sessions %q, want %q", got, want)
 	}
 }
+
+func TestHooksSeeHeadless(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	h := writeHooks(t, `{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"echo \"qi=$QI headless=${QI_HEADLESS:-}\""}]}]}`)
+	if _, _, extra := h.UserPromptSubmit(ctx, "hi"); extra != "qi=1 headless=" {
+		t.Errorf("interactive: %q", extra)
+	}
+	h.Headless = true
+	if _, _, extra := h.UserPromptSubmit(ctx, "hi"); extra != "qi=1 headless=1" {
+		t.Errorf("headless: %q", extra)
+	}
+}

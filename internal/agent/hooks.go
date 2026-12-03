@@ -53,6 +53,7 @@ type Hooks struct {
 	Session    func() *session.Session
 	Mode       func() config.Mode
 	SkipPrompt bool
+	Headless   bool
 	Info       func(string)
 	Spill      func(string) (string, error)
 }
@@ -293,6 +294,9 @@ func (h *Hooks) command(ctx context.Context, c hookCmd, input []byte) *exec.Cmd 
 	cmd := exec.CommandContext(ctx, "sh", "-c", c.Command)
 	cmd.Dir = h.Cwd
 	cmd.Env = append(os.Environ(), "CLAUDE_PROJECT_DIR="+h.Cwd, "QI=1")
+	if h.Headless {
+		cmd.Env = append(cmd.Env, "QI_HEADLESS=1")
+	}
 	cmd.Stdin = bytes.NewReader(input)
 	proc.Setup(cmd, proc.Session, proc.Grace)
 	return cmd
