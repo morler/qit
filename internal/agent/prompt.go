@@ -236,20 +236,24 @@ type SystemPrompt struct {
 }
 
 func LoadPrompt(cwd string, cfg config.Config, scratch string) ([]Skill, SystemPrompt) {
-	roots := ProjectRoots(cwd)
 	if cfg.NoTools {
-		base := cfg.SystemPrompt
-		if base == "" {
-			base = noToolsPrompt
-		}
-		return nil, BuildSystemPrompt(cwd, "", base, ExpandPaths(roots, cfg.InstructionFile), nil)
+		return nil, barePrompt(cfg.SystemPrompt)
 	}
+	roots := ProjectRoots(cwd)
 	scratch = ensureScratch(scratch)
 	skills := LoadSkills(ExpandPaths(roots, cfg.SkillDirs))
 	if cfg.BuiltinSkillsOn() {
 		skills = addSkills(skills, BuiltinSkills())
 	}
 	return skills, BuildSystemPrompt(cwd, scratch, cfg.SystemPrompt, ExpandPaths(roots, cfg.InstructionFile), skills)
+}
+
+func barePrompt(base string) SystemPrompt {
+	name := "base prompt (system_prompt_file)"
+	if base == "" {
+		base, name = noToolsPrompt, "base prompt"
+	}
+	return SystemPrompt{Text: base, Static: len(base), Session: len(base), Sections: []Section{{name, len(base)}}}
 }
 
 type promptBuilder struct {

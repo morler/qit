@@ -166,14 +166,14 @@ func TestNoToolsPromptHasNoSkillsOrScratch(t *testing.T) {
 	if len(skills) != 0 || strings.Contains(p.Text, "qi-config") || strings.Contains(p.Text, "tidy") || strings.Contains(p.Text, "Scratch directory") {
 		t.Errorf("skills or scratch in a no-tools prompt: %d %q", len(skills), p.Text)
 	}
-	if !strings.HasPrefix(p.Text, noToolsPrompt) || !strings.Contains(p.Text, "house rules") || strings.Contains(p.Text, "bash()") {
-		t.Errorf("no-tools prompt %q", p.Text)
+	if p.Text != noToolsPrompt || p.Static != len(p.Text) || p.Session != len(p.Text) {
+		t.Errorf("no-tools prompt must be the base prompt alone, one cached part: %q", p.Text)
 	}
 	if _, err := os.Stat(scratch); err == nil {
 		t.Error("scratch dir created without tools")
 	}
 	cfg.SystemPrompt = "custom"
-	if _, p := LoadPrompt(proj, cfg, ""); !strings.HasPrefix(p.Text, "custom\n") {
+	if _, p := LoadPrompt(proj, cfg, ""); p.Text != "custom" {
 		t.Errorf("-system-prompt-file with -no-tools: %q", p.Text)
 	}
 }

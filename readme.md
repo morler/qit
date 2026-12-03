@@ -96,7 +96,7 @@ qi -r [id]                     # pick a session to resume, or resume <id>
 qi -q "fix the failing test"   # one prompt, answer on stdout
 qi -q "list files" -json       # stream the session entries (meta, message, compaction, drop, usage) as JSON lines on stdout; with -c or -r <id>, the meta line then this run's entries
 git diff | qi -q "review this"
-cat notes.md | qi -no-tools -q "summarize"   # no tools: the model answers from the prompt and stdin alone and can't read files or run commands (hooks still run)
+cat notes.md | qi -no-tools -q "summarize"   # no tools: the model answers from the prompt and stdin alone and can't read files or run commands (hooks still run); the system prompt is only qi's short no-tools prompt or your -system-prompt-file, without CLAUDE.md or the environment block
 ```
 
 Keys: shift+tab cycles yolo, read-only and project, ctrl+g opens `$EDITOR`, ctrl+r searches past prompts, `@` picks files, alt+c copies the session id (on macOS the terminal must send Option as Alt), alt+enter adds a newline, esc or ctrl+c stops the agent. Text typed while it works is sent with the next tool results.

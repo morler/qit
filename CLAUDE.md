@@ -24,6 +24,7 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
   - cached static block: base prompt, global instruction files, global and builtin skills; directory-free, so every session shares it
   - cached project block: project instruction files and skills
   - uncached `<env>` tail: cwd, scratch dir, platform, date, git (the Responses API sends all three as one `instructions` string)
+  - `-no-tools` sends the base prompt alone (no instruction files, skills or `<env>`), one cached part
 - Every `tool_use` in the log needs a `tool_result`; append assistant messages only when the stream completes
 - Compaction must not rewrite the history it sends (cache); messages kept after a summary carry no reasoning blocks (Claude 5.x rejects replayed thinking after a changed prefix)
 - Never `MakeRaw` the terminal: it clears OPOST and output staircases; `ui.Terminal` keeps ISIG so ctrl+c is SIGINT
