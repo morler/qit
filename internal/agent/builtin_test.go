@@ -174,6 +174,6 @@ func TestNoToolsPromptHasNoSkillsOrScratch(t *testing.T) {
 	}
 	cfg.SystemPrompt = "custom"
 	if _, p := LoadPrompt(proj, cfg, ""); !strings.HasPrefix(p.Text, "custom\n") {
-		t.Errorf("-system-prompt with -no-tools: %q", p.Text)
+		t.Errorf("-system-prompt-file with -no-tools: %q", p.Text)
 	}
 }

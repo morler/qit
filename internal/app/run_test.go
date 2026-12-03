@@ -223,41 +223,26 @@ func TestSystemPromptFileFollowsProfileReloadAndFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("-system-prompt-file after /profile", "prompt cli")
-	r.opts.systemPromptFile, r.opts.systemPrompt = "", "prompt inline"
-	if err := r.switchProfile("b"); err != nil {
-		t.Fatal(err)
-	}
-	r.reload()
-	if sys := a.System(); !strings.HasPrefix(sys, "prompt inline\n") {
-		t.Errorf("-system-prompt after /profile and /reload: prompt starts %q", sys[:min(len(sys), 40)])
-	}
 }
 
-func TestSystemPromptFlags(t *testing.T) {
-	var out strings.Builder
-	if _, err := parseArgs([]string{"-system-prompt", "x", "-system-prompt-file", "f.md"}, &out); err == nil || !strings.Contains(out.String(), "qi: use -system-prompt or -system-prompt-file, not both") {
-		t.Errorf("both prompt flags: %v, printed %q", err, out.String())
-	}
-	c, err := parseArgs([]string{"-no-tools", "-system-prompt", "be brief", "-q", "hi"}, io.Discard)
-	if err != nil || !c.opts.noTools || c.opts.systemPrompt != "be brief" {
-		t.Errorf("parsed %+v, %v", c.opts, err)
-	}
+func TestNoToolsConfig(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("QI_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "config.json")
 	if err := os.WriteFile(path, []byte(`{"system_prompt_file": "missing.md", "mode": "project", "subagent_profiles": ["nope"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := resolveConfig(options{configPath: path, systemPrompt: "inline", noTools: true})
-	if err != nil || cfg.SystemPrompt != "inline" || !cfg.NoTools {
-		t.Errorf("-system-prompt over a missing system_prompt_file: %q %v %v", cfg.SystemPrompt, cfg.NoTools, err)
+	flag := filepath.Join(dir, "flag.md")
+	if err := os.WriteFile(flag, []byte("from the flag"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := resolveConfig(options{configPath: path, systemPromptFile: flag, noTools: true})
+	if err != nil || cfg.SystemPrompt != "from the flag" || !cfg.NoTools {
+		t.Errorf("-system-prompt-file with -no-tools: %q %v %v", cfg.SystemPrompt, cfg.NoTools, err)
 	}
 	cfg, _, err = resolveConfig(options{configPath: path, noTools: true, project: true})
 	if err != nil || cfg.SystemPrompt != "" || startMode(options{project: true}, cfg) != config.ModeYolo {
 		t.Errorf("-no-tools must ignore system_prompt_file, subagent_profiles and the mode: %q %v", cfg.SystemPrompt, err)
-	}
-	if _, err := parseArgs([]string{"-system-prompt", " ", "-q", "x"}, io.Discard); err == nil {
-		t.Error("blank -system-prompt accepted")
 	}
 }
 

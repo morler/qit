@@ -107,7 +107,7 @@
       "minimum": 1
     },
     "system_prompt_file": {
-      "description": "File whose text replaces qi's built-in base prompt; instruction files, skills and the environment block are still added. A relative path is relative to the config file's directory. -system-prompt-file or -system-prompt overrides it for one run; -no-tools ignores it.",
+      "description": "File whose text replaces qi's built-in base prompt; instruction files, skills and the environment block are still added. A relative path is relative to the config file's directory. -system-prompt-file overrides it for one run; -no-tools ignores it.",
       "type": "string"
     },
     "subagent_profiles": {

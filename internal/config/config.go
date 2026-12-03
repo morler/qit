@@ -136,7 +136,6 @@ type Options struct {
 	Model            string
 	Effort           string
 	SystemPromptFile string
-	SystemPrompt     string
 	NoTools          bool
 	Subagent         bool
 }
@@ -190,9 +189,7 @@ func Resolve(o Options) (Config, error) {
 	case o.NoTools:
 		c.SystemPromptFile = ""
 	}
-	if o.SystemPrompt != "" {
-		c.SystemPromptFile, c.systemPromptPath, c.SystemPrompt = "", "", o.SystemPrompt
-	} else if err := c.loadSystemPrompt(filepath.Dir(path)); err != nil {
+	if err := c.loadSystemPrompt(filepath.Dir(path)); err != nil {
 		return c, fmt.Errorf("%s: %w", where, err)
 	}
 	c.NoTools = o.NoTools
@@ -207,7 +204,7 @@ func Resolve(o Options) (Config, error) {
 		return c, fmt.Errorf("%s: %w", c.source, err)
 	}
 	self := SubagentChoice{Name: SelfChoice, Model: c.Model, Effort: profileEffort, UseFor: c.UseFor, Self: true}
-	subagents, err := base.subagentChoices(c.SubagentProfiles, self, filepath.Dir(path), o.SystemPromptFile == "" && o.SystemPrompt == "")
+	subagents, err := base.subagentChoices(c.SubagentProfiles, self, filepath.Dir(path), o.SystemPromptFile == "")
 	if err != nil {
 		return c, fmt.Errorf("%s: %w", c.source, err)
 	}

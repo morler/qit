@@ -36,7 +36,6 @@ type SubagentRunner struct {
 	Profile          string
 	Provider         string
 	SystemPromptFile string
-	SystemPrompt     string
 	Mode             func() config.Mode
 	SessionID        func() string
 	Cwd              string
@@ -85,9 +84,6 @@ func (r *SubagentRunner) Args(task tools.SubagentTask) []string {
 	}
 	if r.SystemPromptFile != "" {
 		args = append(args, "-system-prompt-file", r.SystemPromptFile)
-	}
-	if r.SystemPrompt != "" {
-		args = append(args, "-system-prompt", r.SystemPrompt)
 	}
 	switch r.Mode() {
 	case config.ModeReadOnly:

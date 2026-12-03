@@ -32,7 +32,6 @@ type options struct {
 	yolo             bool
 	noHooks          bool
 	noTools          bool
-	systemPrompt     string
 	sessionID        string
 	pickSession      bool
 	resumeID         string
@@ -253,7 +252,7 @@ func resolveConfig(o options) (config.Config, parentEnv, error) {
 	if err != nil {
 		return config.Config{}, parent, err
 	}
-	cfg, err := config.Resolve(config.Options{Path: o.configPath, Profile: o.profile, Provider: o.provider, Model: o.model, Effort: o.effort, SystemPromptFile: o.systemPromptFile, SystemPrompt: o.systemPrompt, NoTools: o.noTools, Subagent: parent.sub})
+	cfg, err := config.Resolve(config.Options{Path: o.configPath, Profile: o.profile, Provider: o.provider, Model: o.model, Effort: o.effort, SystemPromptFile: o.systemPromptFile, NoTools: o.noTools, Subagent: parent.sub})
 	if err != nil {
 		return cfg, parent, err
 	}
@@ -336,7 +335,7 @@ func buildAgent(cfg config.Config, o options, cwd string, p llm.Provider, displa
 	var runner *agent.SubagentRunner
 	if !isSub {
 		access := config.Access{ProjectWritable: cfg.ProjectWritable, ReadOnlyAllow: cfg.ReadOnlyAllow, HookFiles: agent.ExpandPaths(agent.ProjectRoots(cwd), cfg.HookFiles)}
-		runner = &agent.SubagentRunner{ConfigPath: o.configPath, Profile: cfg.Profile, Provider: cfg.Provider, SystemPromptFile: o.systemPromptFile, SystemPrompt: o.systemPrompt, Cwd: cwd, MCP: cfg.MCP, Access: access}
+		runner = &agent.SubagentRunner{ConfigPath: o.configPath, Profile: cfg.Profile, Provider: cfg.Provider, SystemPromptFile: o.systemPromptFile, Cwd: cwd, MCP: cfg.MCP, Access: access}
 		opts.Subagent = runner.Run
 		funcs = append(funcs, tools.Subagent(cfg.SubagentChoices()))
 	}

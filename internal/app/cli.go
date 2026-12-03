@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/paul-nameless/qi/internal/config"
 )
@@ -40,7 +39,7 @@ func Main(args []string, version string) int {
 		if err := config.Check(c.opts.configPath, c.opts.profile); err != nil {
 			return exitCode(err)
 		}
-		if c.opts.systemPromptFile != "" || c.opts.systemPrompt != "" {
+		if c.opts.systemPromptFile != "" {
 			if _, _, err := resolveConfig(c.opts); err != nil {
 				return exitCode(err)
 			}
@@ -71,23 +70,11 @@ func parseArgs(args []string, out io.Writer) (cliArgs, error) {
 			return c, err
 		}
 	}
-	err := checkArgs(&c.opts)
-	if err != nil {
+	var err error
+	if c.opts.systemPromptFile, err = absPath(c.opts.systemPromptFile); err != nil {
 		fmt.Fprintln(out, "qi:", err)
 	}
 	return c, err
-}
-
-func checkArgs(o *options) error {
-	if o.systemPrompt != "" && strings.TrimSpace(o.systemPrompt) == "" {
-		return errors.New("-system-prompt is empty")
-	}
-	if o.systemPrompt != "" && o.systemPromptFile != "" {
-		return errors.New("use -system-prompt or -system-prompt-file, not both")
-	}
-	var err error
-	o.systemPromptFile, err = absPath(o.systemPromptFile)
-	return err
 }
 
 type resumeFlag struct{ o *options }
@@ -116,7 +103,6 @@ func newFlagSet(c *cliArgs, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.model, "model", "", "`model` override")
 	fs.StringVar(&o.effort, "effort", "", "reasoning `effort` override")
 	fs.StringVar(&o.systemPromptFile, "system-prompt-file", "", "replace the built-in base prompt with this `file` for this run")
-	fs.StringVar(&o.systemPrompt, "system-prompt", "", "replace the built-in base prompt with this `text` for this run")
 	fs.BoolVar(&o.noTools, "no-tools", false, "with -q, give the model no tools: it answers from the prompt and stdin alone")
 	fs.BoolVar(&o.readOnly, "read-only", false, "start in read-only mode")
 	fs.BoolVar(&o.project, "project", false, "start in project mode: files can only change inside the working directory")
