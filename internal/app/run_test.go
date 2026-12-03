@@ -669,3 +669,25 @@ func TestSubagentFailsOnChangedProjectHooks(t *testing.T) {
 		t.Errorf("a failed child left a session: %v", got)
 	}
 }
+
+func TestNoHooksReachesSubagents(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("QI_CONFIG_DIR", dir)
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _, err := resolveConfig(options{configPath: path}); err != nil || len(cfg.HookFiles) == 0 {
+		t.Fatalf("default hook files: %v %v", cfg.HookFiles, err)
+	}
+	parentCfg, _, err := resolveConfig(options{configPath: path, noHooks: true})
+	if err != nil || len(parentCfg.HookFiles) != 0 {
+		t.Fatalf("-no-hooks: %v %v", parentCfg.HookFiles, err)
+	}
+	_, runner := buildAgent(parentCfg, options{configPath: path}, dir, nopProvider{}, devNullPrinter(t), true, false)
+	childEnv(t, runner)
+	cfg, _, err := resolveConfig(options{configPath: path})
+	if err != nil || len(cfg.HookFiles) != 0 {
+		t.Errorf("subagent hook files: %v %v", cfg.HookFiles, err)
+	}
+}

@@ -30,6 +30,7 @@ type options struct {
 	readOnly         bool
 	project          bool
 	yolo             bool
+	noHooks          bool
 	sessionID        string
 	pickSession      bool
 	resumeID         string
@@ -250,6 +251,9 @@ func resolveConfig(o options) (config.Config, parentEnv, error) {
 			cfg.MCP = parent.mcp
 		}
 		cfg.ApplyAccess(parent.access)
+	}
+	if o.noHooks {
+		cfg.HookFiles = nil
 	}
 	return cfg, parent, nil
 }
