@@ -40,7 +40,7 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 ## Invariant → guard test
 
 - Request bytes per provider (system, tools, messages) → `TestRequestBodiesPinned` (`internal/app/pin_test.go`, goldens `internal/app/testdata`), the only end-to-end check of the byte-stable prefix
-- Static prompt directory-free → `TestStaticPromptIsDirectoryFree`, `TestSystemPromptStaticPartIsDirectoryFree`
+- Static prompt directory-free → `TestStaticPromptIsDirectoryFree`, `TestSystemPromptStaticPartIsDirectoryFree`; `-no-tools` prompt is the base prompt alone → `TestNoToolsPromptHasNoSkillsOrScratch`
 - Cache marks → `TestSystemSplitIntoCachedParts`, `TestSystemSessionTailIsNotCacheMarked`
 - Tool defs unchanged by MCP use → `TestMCPToolDefsByteStable`; compaction request shares the turn's prefix → `TestSummaryRequestMatchesTurnRequest`, `TestSummaryRequestKeepsHistoryUnchanged`
 - Kept tail has no reasoning → `TestKeepTail`; tool_use/tool_result pairing → `TestRepair`, `TestCancelDuringToolsKeepsLogValid`
