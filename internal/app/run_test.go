@@ -226,6 +226,9 @@ func TestSystemPromptFileFollowsProfileReloadAndFlag(t *testing.T) {
 }
 
 func TestNoToolsConfig(t *testing.T) {
+	if c, err := parseArgs([]string{"-no-tools", "-q", "hi"}, io.Discard); err != nil || !c.opts.noTools {
+		t.Errorf("-no-tools not parsed: %v", err)
+	}
 	dir := t.TempDir()
 	t.Setenv("QI_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "config.json")
