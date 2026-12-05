@@ -222,7 +222,15 @@ func appendJSONL(path string, v any) error {
 	return err
 }
 
-func accept(args []string) error {
+type acceptOptions struct {
+	dest       string
+	keepSyntax bool
+	workers    int
+	limit      int
+	srcs       []string
+}
+
+func parseAcceptFlags(args []string) (acceptOptions, error) {
 	fs := flag.NewFlagSet("accept", flag.ExitOnError)
 	dest := fs.String("dest", "", "destination directory (corpus/ext/<source>)")
 	keepSyntax := fs.Bool("edge", false, "hand-written edge cases: keep scripts with no output or only an agreed SyntaxError")
@@ -230,63 +238,105 @@ func accept(args []string) error {
 	limit := fs.Int("limit", 0, "accept at most this many")
 	_ = fs.Parse(args)
 	if *dest == "" || fs.NArg() == 0 {
-		return fmt.Errorf("usage: corpus accept -dest DIR CANDIDATE_DIR_OR_FILES...")
+		return acceptOptions{}, fmt.Errorf("usage: corpus accept -dest DIR CANDIDATE_DIR_OR_FILES...")
 	}
-	if err := os.MkdirAll(*dest, 0o755); err != nil {
+	return acceptOptions{dest: *dest, keepSyntax: *keepSyntax, workers: *workers, limit: *limit, srcs: fs.Args()}, nil
+}
+
+func accept(args []string) error {
+	opts, err := parseAcceptFlags(args)
+	if err != nil {
 		return err
 	}
-	for _, e := range []string{"goja", "modernc"} {
-		if _, err := pool.Build(e); err != nil {
-			return err
-		}
-	}
-	seen, next := existing(*dest)
-	cs := loadCandidates(fs.Args(), seen)
-	if err := runEngines(cs, *workers); err != nil {
+	cs, next, err := prepareAccept(opts)
+	if err != nil {
 		return err
 	}
 	stats := map[string]int{}
 	accepted := 0
 	for _, c := range cs {
-		reason, detail := judge(c, *keepSyntax)
-		if reason == "" && *limit > 0 && accepted >= *limit {
-			reason = "over limit"
-		}
-		if reason != "" {
-			stats[reason]++
-			d := Dropped{Src: filepath.Base(c.src), Reason: reason, Detail: detail}
-			if strings.HasPrefix(reason, "disagree") {
-				d.Goja, d.QJS = c.runs["goja:ext"][0].Canon, c.runs["modernc:ext"][0].Canon
-			}
-			if err := appendJSONL(filepath.Join(*dest, "dropped.jsonl"), d); err != nil {
-				return err
-			}
-			if err := saveDropped(*dest, c); err != nil {
-				return err
-			}
-			continue
-		}
-		next++
-		accepted++
-		stats["accepted "+detail]++
-		id := fmt.Sprintf("%04d", next)
-		base := filepath.Join(*dest, id)
-		gc, qc := c.runs["goja:ext"][0].Canon, c.runs["modernc:ext"][0].Canon
-		if err := os.WriteFile(base+".js", []byte(c.code), 0o644); err != nil {
+		ok, n, err := acceptCandidate(opts, c, next, accepted, stats)
+		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(base+".out", []byte(gc), 0o644); err != nil {
-			return err
-		}
-		if gc != qc {
-			if err := os.WriteFile(base+".alt", []byte(qc), 0o644); err != nil {
-				return err
-			}
-		}
-		if err := appendJSONL(filepath.Join(*dest, "index.jsonl"), IndexEntry{ID: id, Src: filepath.Base(c.src), Kind: detail, Sloppy: sloppy(c)}); err != nil {
-			return err
+		if ok {
+			accepted++
+			next = n
 		}
 	}
+	reportAccept(stats, len(cs))
+	return nil
+}
+
+// prepareAccept makes the destination, builds the engines the candidates are
+// checked against, and loads the candidates that were not already accepted.
+func prepareAccept(opts acceptOptions) (cs []*candidate, next int, err error) {
+	if err := os.MkdirAll(opts.dest, 0o755); err != nil {
+		return nil, 0, err
+	}
+	for _, e := range []string{"goja", "modernc"} {
+		if _, err := pool.Build(e); err != nil {
+			return nil, 0, err
+		}
+	}
+	seen, start := existing(opts.dest)
+	cs = loadCandidates(opts.srcs, seen)
+	if err := runEngines(cs, opts.workers); err != nil {
+		return nil, 0, err
+	}
+	return cs, start, nil
+}
+
+// acceptCandidate judges one candidate and, when it is kept, writes its id, code,
+// canonical output and index entry. It reports whether the candidate was kept.
+func acceptCandidate(opts acceptOptions, c *candidate, next, accepted int, stats map[string]int) (bool, int, error) {
+	reason, detail := judge(c, opts.keepSyntax)
+	if reason == "" && opts.limit > 0 && accepted >= opts.limit {
+		reason = "over limit"
+	}
+	if reason != "" {
+		stats[reason]++
+		if err := drop(opts.dest, c, reason, detail); err != nil {
+			return false, next, err
+		}
+		return false, next, nil
+	}
+	next++
+	id := fmt.Sprintf("%04d", next)
+	base := filepath.Join(opts.dest, id)
+	gc, qc := c.runs["goja:ext"][0].Canon, c.runs["modernc:ext"][0].Canon
+	if err := os.WriteFile(base+".js", []byte(c.code), 0o644); err != nil {
+		return false, next, err
+	}
+	if err := os.WriteFile(base+".out", []byte(gc), 0o644); err != nil {
+		return false, next, err
+	}
+	if gc != qc {
+		if err := os.WriteFile(base+".alt", []byte(qc), 0o644); err != nil {
+			return false, next, err
+		}
+	}
+	entry := IndexEntry{ID: id, Src: filepath.Base(c.src), Kind: detail, Sloppy: sloppy(c)}
+	if err := appendJSONL(filepath.Join(opts.dest, "index.jsonl"), entry); err != nil {
+		return false, next, err
+	}
+	stats["accepted "+detail]++
+	return true, next, nil
+}
+
+// drop records why a candidate was not accepted.
+func drop(dest string, c *candidate, reason, detail string) error {
+	d := Dropped{Src: filepath.Base(c.src), Reason: reason, Detail: detail}
+	if strings.HasPrefix(reason, "disagree") {
+		d.Goja, d.QJS = c.runs["goja:ext"][0].Canon, c.runs["modernc:ext"][0].Canon
+	}
+	if err := appendJSONL(filepath.Join(dest, "dropped.jsonl"), d); err != nil {
+		return err
+	}
+	return saveDropped(dest, c)
+}
+
+func reportAccept(stats map[string]int, candidates int) {
 	keys := make([]string, 0, len(stats))
 	for k := range stats {
 		keys = append(keys, k)
@@ -295,8 +345,7 @@ func accept(args []string) error {
 	for _, k := range keys {
 		fmt.Printf("%-28s %d\n", k, stats[k])
 	}
-	fmt.Printf("candidates %d\n", len(cs))
-	return nil
+	fmt.Printf("candidates %d\n", candidates)
 }
 
 func saveDropped(dest string, c *candidate) error {
