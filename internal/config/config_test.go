@@ -72,6 +72,54 @@ func TestProfiles(t *testing.T) {
 	}
 }
 
+func TestProviderHeaders(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("QI_CONFIG_DIR", dir)
+	path := writeConfig(t, dir, "config.json", `{
+  "providers": {
+    "gateway": {
+      "api": "openai",
+      "base_url": "http://127.0.0.1:9999/v1",
+      "headers": {"x-opencode-session": "{session_id}", "X-Tenant": "team-a"}
+    },
+    "plain": {"api": "openai", "api_key": "k"}
+  },
+  "provider": "gateway",
+  "model": "m"
+}`)
+	c, err := Load(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.SessionHeaders(); got["X-Tenant"] != "team-a" || got["x-opencode-session"] == "" || strings.Contains(got["x-opencode-session"], "{session_id}") {
+		t.Errorf("expanded headers %v", got)
+	}
+	if c.NoKeyOK() != true {
+		t.Error("a header-only gateway should not need an API key")
+	}
+	if err := c.UseProvider("plain"); err != nil || len(c.Headers) != 0 || c.NoKeyOK() {
+		t.Errorf("switching provider must drop old headers: %v %v", c.Headers, err)
+	}
+	if second := c.SessionHeaders(); second != nil {
+		t.Errorf("no headers after switch: %v", second)
+	}
+}
+
+func TestProviderHeadersRejected(t *testing.T) {
+	for _, h := range []string{
+		`{"Authorization": "Bearer x"}`,
+		`{"x-bad name": "v"}`,
+		`{"x-bad": "a\nb"}`,
+	} {
+		dir := t.TempDir()
+		t.Setenv("QI_CONFIG_DIR", dir)
+		path := writeConfig(t, dir, "config.json", `{"headers": `+h+`, "model": "m"}`)
+		if _, err := Load(path, ""); err == nil {
+			t.Errorf("headers %s accepted", h)
+		}
+	}
+}
+
 func TestSubagentChoices(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("QI_CONFIG_DIR", dir)

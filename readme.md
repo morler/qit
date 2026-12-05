@@ -54,6 +54,21 @@ Top-level keys apply to every profile; a profile overrides them. `qi -p opus` pi
 
 `subagent_profiles` lists the profiles the agent may run as subagents (the first is the default); without it subagents run with the agent's own setup. A subagent runs as `qi -p <name>`: the profile gives it the model side (model, provider, effort, limits, `system_prompt_file`, `instruction_files`, `skill_dirs`), never more access; the mode, `project_writable` and `read_only_allow` are always the parent's at the moment it starts the subagent, and the MCP servers and hook files the parent loaded at its start. If the project's hooks changed since the parent trusted them, its subagents refuse to start until you restart qi and review them. A profile's `use_for` tells the agent when to pick it. qi prints the menu under the banner at start and after a `/profile` that changes it. `Agent`/`Task` hooks get `tool_input.profile` (no longer `model`).
 
+Some gateways need extra request headers. For example OpenCode Go answers `400 MissingSessionID` unless every request carries `x-opencode-session`. Add `headers` to a provider (or to the top level / a profile); the value `{session_id}` becomes one stable id per run, so retries and turns keep the same routing:
+
+```json
+{
+  "providers": {
+    "opencode-go": {
+      "base_url": "http://127.0.0.1:9999/v1",
+      "headers": {"x-opencode-session": "{session_id}"}
+    }
+  }
+}
+```
+
+The env key is optional for such endpoints: qi runs without an API key when a provider defines headers but no `api_key`/`api_key_shell` (and no env key is set). `Authorization`, `Content-Type`, `Content-Length` and `Host` are reserved and rejected in `headers`.
+
 A provider's `api` picks the wire protocol: `openai` (chat completions, the default; OpenAI, OpenRouter and compatible servers), `responses` (the OpenAI Responses API, which some models need for tools with reasoning, e.g. `openai.gpt-6.2-sol` on Bedrock at `https://bedrock-mantle.us-east-1.api.aws/openai/v1`) or `anthropic`.
 
 `"system_prompt_file": "prompt.md"` (top level or in a profile; relative to the config directory) replaces the built-in base prompt; instruction files, skills and the environment block are still added (not under `-no-tools`, which sends the prompt alone). `/profile` switches to the new profile's prompt and `/reload` re-reads the file after you edit it. `qi -system-prompt-file f` does the same for one run, wins over every profile, and is passed to subagents; for a one-off `-no-tools` run, `-system-prompt-file <(echo "...")` works too (qi reads the file again for subagents, `/profile` and `/reload`, so use a real file elsewhere).

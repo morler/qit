@@ -182,9 +182,9 @@ func TestRequestBodiesPinned(t *testing.T) {
 }
 
 func pinAgent(t *testing.T, cfg config.Config, cwd string) *agent.Agent {
-	key, err := cfg.ResolveAPIKey()
-	if err != nil {
-		t.Fatal(err)
+	var key string
+	if cfg.APIKey != "" {
+		key = cfg.APIKey
 	}
 	a, _ := buildAgent(cfg, options{}, cwd, newProvider(cfg, key), devNullPrinter(t), true, false, tools.MCPFuncs(mcp.NewManager(cfg.MCP))...)
 	_, sys := agent.LoadPrompt(cwd, cfg, "")

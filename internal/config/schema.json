@@ -34,6 +34,11 @@
       "description": "Shell command whose first output line is the API key, e.g. \"pass show openrouter-api-key | head -n 1\".",
       "type": "string"
     },
+    "headers": {
+      "description": "Extra HTTP headers sent on every request to the selected provider (top level or in a profile). Values may contain the {session_id} placeholder, replaced with a stable per-run identifier: OpenCode Go answers 400 MissingSessionID without x-opencode-session. Authorization, Content-Type, Content-Length and Host are managed by qi and rejected.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
     "reasoning_effort": {
       "description": "Reasoning effort sent to the model. Omit for the model's default. none turns thinking off where supported; xhigh is not supported by every model; max is Anthropic only.",
       "type": "string",
@@ -233,6 +238,11 @@
         "cache_control": {
           "description": "Send prompt cache breakpoints on the openai API. Default: true for OpenRouter, false otherwise.",
           "type": "boolean"
+        },
+        "headers": {
+          "description": "Extra HTTP headers sent on every request to this provider. Values may contain the {session_id} placeholder, replaced with a stable per-run identifier: OpenCode Go answers 400 MissingSessionID without x-opencode-session. Authorization, Content-Type, Content-Length and Host are managed by qi and rejected.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
         }
       }
     },

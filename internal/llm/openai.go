@@ -13,9 +13,17 @@ type OpenAI struct {
 	APIKey       string
 	CacheControl bool
 	OpenRouter   bool
+	// Headers are sent on every request, on top of Authorization. Gateways
+	// like OpenCode Go require one: they answer 400 MissingSessionID when
+	// x-opencode-session is absent.
+	Headers map[string]string
 }
 
 func NewOpenAI(baseURL, apiKey string, cacheControl *bool) *OpenAI {
+	return NewOpenAIOptions(baseURL, apiKey, cacheControl, nil)
+}
+
+func NewOpenAIOptions(baseURL, apiKey string, cacheControl *bool, headers map[string]string) *OpenAI {
 	baseURL = strings.TrimRight(baseURL, "/")
 	if baseURL == "" {
 		baseURL = "https://api.openai.com/v1"
@@ -25,7 +33,7 @@ func NewOpenAI(baseURL, apiKey string, cacheControl *bool) *OpenAI {
 	if cacheControl != nil {
 		cc = *cacheControl
 	}
-	return &OpenAI{BaseURL: baseURL, APIKey: apiKey, CacheControl: cc, OpenRouter: isOR}
+	return &OpenAI{BaseURL: baseURL, APIKey: apiKey, CacheControl: cc, OpenRouter: isOR, Headers: headers}
 }
 
 type oaToolCall struct {
@@ -231,7 +239,7 @@ type callSlot struct {
 }
 
 func (o *OpenAI) Stream(ctx context.Context, req Request, onDelta func(Delta)) (Message, Usage, error) {
-	headers := map[string]string{"Authorization": "Bearer " + o.APIKey}
+	headers := o.streamHeaders()
 	if o.OpenRouter {
 		headers["X-Title"] = "qi"
 		if req.SessionID != "" {
@@ -244,6 +252,17 @@ func (o *OpenAI) Stream(ctx context.Context, req Request, onDelta func(Delta)) (
 	}
 	defer resp.Body.Close()
 	return runStream(resp.Body, &openAIStream{model: req.Model, onDelta: onDelta})
+}
+
+// streamHeaders returns the request headers, custom ones first so the
+// headers this client owns always win.
+func (o *OpenAI) streamHeaders() map[string]string {
+	headers := make(map[string]string, len(o.Headers)+1)
+	for k, v := range o.Headers {
+		headers[k] = v
+	}
+	headers["Authorization"] = "Bearer " + o.APIKey
+	return headers
 }
 
 type openAIStream struct {

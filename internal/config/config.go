@@ -2,6 +2,8 @@ package config
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
@@ -12,7 +14,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 )
 
 type Provider struct {
@@ -21,6 +25,11 @@ type Provider struct {
 	APIKey       string `json:"api_key"`
 	APIKeyShell  string `json:"api_key_shell"`
 	CacheControl *bool  `json:"cache_control"`
+	// Headers are extra HTTP headers sent on every request to this provider.
+	// Values may contain the {session_id} placeholder, replaced with a stable
+	// per-run identifier: OpenCode Go answers 400 MissingSessionID without
+	// x-opencode-session.
+	Headers map[string]string `json:"headers"`
 }
 
 type MCPServer struct {
@@ -35,32 +44,33 @@ type MCPServer struct {
 const DefaultPicker = "builtin"
 
 type Config struct {
-	Schema           string    `json:"$schema"`
-	Model            string    `json:"model"`
-	API              string    `json:"api"`
-	Provider         string    `json:"provider"`
-	BaseURL          string    `json:"base_url"`
-	APIKey           string    `json:"api_key"`
-	APIKeyShell      string    `json:"api_key_shell"`
-	ReasoningEffort  string    `json:"reasoning_effort"`
-	MaxTokens        int       `json:"max_tokens"`
-	CacheControl     *bool     `json:"cache_control"`
-	CacheTTL         string    `json:"cache_ttl"`
-	CompactAt        Threshold `json:"compact_at"`
-	CompactIdleAt    Threshold `json:"compact_idle_at"`
-	ContextWindow    Tokens    `json:"context_window"`
-	MaxRounds        int       `json:"max_rounds"`
-	ShowReasoning    *bool     `json:"show_reasoning"`
-	TerminalImages   *bool     `json:"terminal_images"`
-	RunCode          *bool     `json:"run_code"`
-	ReadOnly         bool      `json:"read_only"`
-	ReadOnlyAllow    []string  `json:"read_only_allow"`
-	ProjectWritable  []string  `json:"project_writable"`
-	Mode             string    `json:"mode"`
-	BashTimeout      int       `json:"bash_timeout"`
-	SystemPromptFile string    `json:"system_prompt_file"`
-	SystemPrompt     string    `json:"-"`
-	NoTools          bool      `json:"-"`
+	Schema           string            `json:"$schema"`
+	Model            string            `json:"model"`
+	API              string            `json:"api"`
+	Provider         string            `json:"provider"`
+	BaseURL          string            `json:"base_url"`
+	APIKey           string            `json:"api_key"`
+	APIKeyShell      string            `json:"api_key_shell"`
+	Headers          map[string]string `json:"headers"`
+	ReasoningEffort  string            `json:"reasoning_effort"`
+	MaxTokens        int               `json:"max_tokens"`
+	CacheControl     *bool             `json:"cache_control"`
+	CacheTTL         string            `json:"cache_ttl"`
+	CompactAt        Threshold         `json:"compact_at"`
+	CompactIdleAt    Threshold         `json:"compact_idle_at"`
+	ContextWindow    Tokens            `json:"context_window"`
+	MaxRounds        int               `json:"max_rounds"`
+	ShowReasoning    *bool             `json:"show_reasoning"`
+	TerminalImages   *bool             `json:"terminal_images"`
+	RunCode          *bool             `json:"run_code"`
+	ReadOnly         bool              `json:"read_only"`
+	ReadOnlyAllow    []string          `json:"read_only_allow"`
+	ProjectWritable  []string          `json:"project_writable"`
+	Mode             string            `json:"mode"`
+	BashTimeout      int               `json:"bash_timeout"`
+	SystemPromptFile string            `json:"system_prompt_file"`
+	SystemPrompt     string            `json:"-"`
+	NoTools          bool              `json:"-"`
 	systemPromptPath string
 	SubagentProfiles []string                  `json:"subagent_profiles"`
 	UseFor           string                    `json:"use_for"`
@@ -283,6 +293,7 @@ func (c *Config) UseProvider(name string) error {
 	}
 	c.Provider = name
 	c.API, c.BaseURL, c.APIKey, c.APIKeyShell, c.CacheControl = p.API, p.BaseURL, p.APIKey, p.APIKeyShell, p.CacheControl
+	c.Headers = p.Headers
 	return nil
 }
 
@@ -479,6 +490,53 @@ func (c Config) ResolveAPIKey() (string, error) {
 	}
 	return "", fmt.Errorf("no API key: set api_key_shell in %s or %s", ShortHome(DefaultPath()), env)
 }
+
+// NoKeyOK reports whether the config can run without an API key: providers
+// that declare headers but no api_key or api_key_shell are usually local or
+// gateway endpoints that authenticate elsewhere (for example an OpenCode Go
+// endpoint that only needs x-opencode-session).
+func (c Config) NoKeyOK() bool {
+	if c.APIKey != "" || c.APIKeyShell != "" {
+		return false
+	}
+	return len(c.Headers) > 0
+}
+
+// SessionHeaders returns a copy of the configured provider headers with the
+// {session_id} placeholder replaced by a stable per-process identifier.
+// OpenCode Go uses it to route a conversation to the same backend.
+func (c Config) SessionHeaders() map[string]string {
+	if len(c.Headers) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(c.Headers))
+	for k, v := range c.Headers {
+		out[k] = strings.ReplaceAll(v, SessionIDPlaceholder, sessionID())
+	}
+	return out
+}
+
+// SessionIDPlaceholder is replaced in header values with a stable identifier.
+const SessionIDPlaceholder = "{session_id}"
+
+func sessionID() string {
+	sessionOnce.Do(func() {
+		var raw [8]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			// A random id is a routing hint, not a security token. Falling back
+			// to the PID keeps the header present and non-empty.
+			generatedSessionID = "qi-" + strconv.Itoa(os.Getpid())
+			return
+		}
+		generatedSessionID = "qi-" + hex.EncodeToString(raw[:])
+	})
+	return generatedSessionID
+}
+
+var (
+	sessionOnce        sync.Once
+	generatedSessionID string
+)
 
 func (c Config) keyEnv() string {
 	switch {

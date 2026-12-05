@@ -22,7 +22,7 @@ func (c Config) validate() error {
 		atLeast("bash_timeout", c.BashTimeout, 1),
 		atLeast("max_rounds", c.MaxRounds, 0),
 	}
-	checks = append(checks, c.checkWritable())
+	checks = append(checks, c.checkWritable(), checkProviderHeaders(c.Headers))
 	for _, name := range sortedKeys(c.MCP) {
 		checks = append(checks, c.MCP[name].validate("mcp."+name))
 	}
@@ -53,6 +53,37 @@ func (c Config) checkSubagentProfiles() error {
 		}
 	}
 	return nil
+}
+
+// reservedHeaders are managed by the HTTP layer; a provider may not override them.
+var reservedHeaders = []string{"authorization", "content-type", "content-length", "host"}
+
+func checkProviderHeaders(headers map[string]string) error {
+	for _, name := range sortedKeys(headers) {
+		key := "providers.headers." + name
+		if !validHeaderToken(name) {
+			return fmt.Errorf("key %q: %q is not a valid header name", key, name)
+		}
+		if slices.Contains(reservedHeaders, strings.ToLower(name)) {
+			return fmt.Errorf("key %q: %q is managed by qi; set api_key instead of Authorization", key, name)
+		}
+		if value := headers[name]; strings.ContainsAny(value, "\r\n") {
+			return fmt.Errorf("key %q: value must not contain CR or LF", key)
+		}
+	}
+	return nil
+}
+func validHeaderToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	token := "!#$%&'*+-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ^_`abcdefghijklmnopqrstuvwxyz|~"
+	for _, r := range s {
+		if r <= ' ' || r >= 127 || !strings.ContainsRune(token, r) {
+			return false
+		}
+	}
+	return true
 }
 
 func oneOf(key, value string, allowed []string) error {

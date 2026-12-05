@@ -50,7 +50,10 @@ func run(o options) error {
 	isSub := parent.sub
 	key, err := cfg.ResolveAPIKey()
 	if err != nil {
-		return err
+		if !cfg.NoKeyOK() {
+			return err
+		}
+		key = ""
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -363,7 +366,8 @@ func newProvider(cfg config.Config, key string) llm.Provider {
 	case "responses":
 		return llm.NewResponses(cfg.BaseURL, key)
 	}
-	return llm.NewOpenAI(cfg.BaseURL, key, cfg.CacheControl)
+	hdrs := cfg.SessionHeaders()
+	return llm.NewOpenAIOptions(cfg.BaseURL, key, cfg.CacheControl, hdrs)
 }
 
 func absPath(p string) (string, error) {

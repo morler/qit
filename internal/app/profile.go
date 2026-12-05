@@ -73,7 +73,10 @@ func (r *repl) apply(cfg config.Config) error {
 	cfg.DefaultCacheTTL(false)
 	key, err := cfg.ResolveAPIKey()
 	if err != nil {
-		return err
+		if !cfg.NoKeyOK() {
+			return err
+		}
+		key = ""
 	}
 	r.agent.Reconfigure(cfg, newProvider(cfg, key))
 	if r.runner != nil {

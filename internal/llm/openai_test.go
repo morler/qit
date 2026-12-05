@@ -24,6 +24,32 @@ func sseServer(t *testing.T, chunks []string, check func(*http.Request)) *httpte
 	}))
 }
 
+func TestStreamSendsCustomHeaders(t *testing.T) {
+	chunks := []string{`data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}`, `data: [DONE]`}
+	var got string
+	srv := sseServer(t, chunks, func(r *http.Request) {
+		got = r.Header.Get("x-opencode-session")
+		if r.Header.Get("Authorization") != "Bearer k" {
+			t.Errorf("auth header %q", r.Header.Get("Authorization"))
+		}
+	})
+	defer srv.Close()
+	o := NewOpenAIOptions(srv.URL, "k", nil, map[string]string{"x-opencode-session": "qi-session", "x-tenant": "team-a"})
+	_, _, err := o.Stream(context.Background(), Request{Model: "m"}, func(Delta) { /* ignore deltas; only headers are under test */ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "qi-session" {
+		t.Errorf("x-opencode-session = %q", got)
+	}
+	if _, _, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) { /* ignore deltas; only headers are under test */ }); err != nil {
+		t.Fatal(err)
+	}
+	if got != "" {
+		t.Errorf("default client inherited headers: %q", got)
+	}
+}
+
 func TestStreamAssemblesParallelToolCalls(t *testing.T) {
 	chunks := []string{
 		": OPENROUTER PROCESSING",
@@ -79,7 +105,7 @@ func TestStreamToolCallsWithoutIndex(t *testing.T) {
 	}
 	srv := sseServer(t, chunks, nil)
 	defer srv.Close()
-	msg, _, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) {})
+	msg, _, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) { /* ignore deltas; only headers are under test */ })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +123,7 @@ func TestStreamErrors(t *testing.T) {
 	}
 	for name, chunks := range cases {
 		srv := sseServer(t, chunks, nil)
-		_, _, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) {})
+		_, _, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) { /* ignore deltas; only headers are under test */ })
 		if err == nil {
 			t.Errorf("%s: expected error", name)
 		}
@@ -112,7 +138,7 @@ func TestStreamDoesNotRetry400(t *testing.T) {
 		http.Error(w, `{"error":"bad"}`, http.StatusBadRequest)
 	}))
 	defer srv.Close()
-	_, _, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) {})
+	_, _, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) { /* ignore deltas; only headers are under test */ })
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != 400 || calls != 1 {
 		t.Fatalf("err %v calls %d", err, calls)
