@@ -345,7 +345,7 @@ func (ld *legacyDate) slashed(toks []dateTok, i int) (int, bool) {
 	if i+4 < len(toks) && toks[i+3].kind == sep && toks[i+4].kind == 'n' {
 		c, have3 = toks[i+4], true
 	}
-	if a.nlen >= 3 {
+	if isYearToken(a) {
 		ld.year, ld.month = a.num, b.num-1
 		ld.day = 1
 		if have3 {
@@ -365,8 +365,17 @@ func (ld *legacyDate) slashed(toks []dateTok, i int) (int, bool) {
 	return i + 2, true
 }
 
+// twoDigitYearPivot is the ECMAScript cutoff: two-digit years below it are
+// read as 20xx, the rest as 19xx (see Date.parse of "1/1/49" vs "1/1/50").
+const twoDigitYearPivot = 50
+
+// isYearToken reports whether a number token is too wide for a month or day.
+func isYearToken(t dateTok) bool {
+	return t.nlen >= 3
+}
+
 func twoDigitYear(n int) int {
-	if n < 50 {
+	if n < twoDigitYearPivot {
 		return 2000 + n
 	}
 	return 1900 + n
@@ -375,7 +384,7 @@ func twoDigitYear(n int) int {
 func (ld *legacyDate) result() float64 {
 	for _, n := range ld.nums {
 		switch {
-		case n.nlen >= 3 || n.num > 31:
+		case isYearToken(n) || n.num > 31:
 			if ld.year >= 0 {
 				return math.NaN()
 			}

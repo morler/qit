@@ -44,3 +44,17 @@ func TestDateOracle(t *testing.T) {
 		}
 	}
 }
+
+func TestTwoDigitYearPivot(t *testing.T) {
+	cases := []struct{ in, want int }{
+		{0, 2000},
+		{49, 2049},
+		{50, 1950},
+		{99, 1999},
+	}
+	for _, c := range cases {
+		if got := twoDigitYear(c.in); got != c.want {
+			t.Errorf("twoDigitYear(%d) = %d, want %d", c.in, got, c.want)
+		}
+	}
+}
