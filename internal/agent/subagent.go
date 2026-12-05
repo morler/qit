@@ -43,6 +43,7 @@ type SubagentRunner struct {
 	Access           config.Access
 	Label            func(llm.Block) string
 	Exe              string
+	ExeArgs          []string
 	Grace            time.Duration
 	Timeout          time.Duration
 }
@@ -147,7 +148,7 @@ func (r *SubagentRunner) command(ctx context.Context, task tools.SubagentTask) (
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, exe, r.Args(task)...)
+	cmd := exec.CommandContext(ctx, exe, append(slices.Clone(r.ExeArgs), r.Args(task)...)...)
 	cmd.Dir = r.Cwd
 	cmd.Env = env
 	proc.Setup(cmd, proc.Session, r.grace())

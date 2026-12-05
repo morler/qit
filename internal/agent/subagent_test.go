@@ -37,8 +37,8 @@ func entryLines(t *testing.T, entries ...session.Entry) string {
 
 func fakeChild(t *testing.T, stdout, stderr string, code int) string {
 	script := filepath.Join(t.TempDir(), "qit")
-	body := "#!/bin/sh\ncase \" $* \" in *\" -json \"*) ;; *) echo 'no -json' >&2; exit 3;; esac\ncat \"$0.out\"\ncat \"$0.err\" >&2\nexit $(cat \"$0.code\")\n"
-	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
+	body := "case \" $* \" in *\" -json \"*) ;; *) echo 'no -json' >&2; exit 3;; esac\ncat \"$0.out\"\ncat \"$0.err\" >&2\nexit $(cat \"$0.code\")\n"
+	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	setChild(t, script, stdout, stderr, code)
@@ -63,7 +63,7 @@ func TestSubagentReadsJSONEntries(t *testing.T) {
 		session.Entry{Type: "message", Message: &llm.Message{Role: llm.RoleUser, Blocks: []llm.Block{{Type: llm.BlockToolResult, ToolUseID: "c1", Text: "a\nb"}}}},
 		session.Entry{Type: "message", Message: &llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: " There are 2 files. "}}}},
 	) + "not json\n"
-	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Cwd: t.TempDir(), Exe: fakeChild(t, stream, "progress noise\n", 0)}
+	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{fakeChild(t, stream, "progress noise\n", 0)}}
 	r.Label = func(b llm.Block) string { return tools.Bash().Label(nil, b.Input) }
 	var progress []string
 	answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "count files", Model: "m"}, func(s string) { progress = append(progress, s) })
@@ -86,15 +86,16 @@ func TestSubagentFailureReportsFatalError(t *testing.T) {
 		{"", "exit status 1"},
 		{long + "\n", "exit status 1: " + strutil.CutStart(long, maxCause) + "…"},
 	}
-	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: t.TempDir(), Exe: fakeChild(t, "", "", 1)}
+	child := fakeChild(t, "", "", 1)
+	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{child}}
 	for _, c := range cases {
-		setChild(t, r.Exe, "", c.stderr, 1)
+		setChild(t, child, "", c.stderr, 1)
 		_, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {})
 		if err == nil || err.Error() != c.want || !utf8.ValidString(err.Error()) {
 			t.Errorf("stderr %q:\ngot  %v\nwant %s", c.stderr, err, c.want)
 		}
 	}
-	setChild(t, r.Exe, entryLines(t, session.Entry{Type: "meta"}), "", 0)
+	setChild(t, child, entryLines(t, session.Entry{Type: "meta"}), "", 0)
 	if answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {}); err != nil || answer != "(the subagent returned no answer)" {
 		t.Errorf("no answer: %q %v", answer, err)
 	}
@@ -106,11 +107,11 @@ func TestSubagentCancelWithGrandchildHoldingStdout(t *testing.T) {
 	}
 	dir := t.TempDir()
 	script, marker := filepath.Join(dir, "qit"), filepath.Join(dir, "grandchild")
-	body := "#!/bin/sh\nperl -MPOSIX -e 'fork and exit; POSIX::setsid(); open(my $f, \">\", \"$ARGV[0].tmp\") or die; print $f $$; close $f; rename(\"$ARGV[0].tmp\", $ARGV[0]); sleep 30' '" + marker + "' &\necho started >&2\nexec sleep 30\n"
-	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
+	body := "perl -MPOSIX -e 'fork and exit; POSIX::setsid(); open(my $f, \">\", \"$ARGV[0].tmp\") or die; print $f $$; close $f; rename(\"$ARGV[0].tmp\", $ARGV[0]); sleep 30' '" + marker + "' &\necho started >&2\nexec sleep 30\n"
+	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: dir, Exe: script, Grace: 100 * time.Millisecond}
+	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: dir, Exe: "/bin/sh", ExeArgs: []string{script}, Grace: 100 * time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		if pid := waitPid(marker); pid > 0 {
@@ -150,10 +151,10 @@ func TestSubagentTimeoutKeepsFinalAnswer(t *testing.T) {
 			if err := os.WriteFile(script+".out", []byte(entryLines(t, session.Entry{Type: "message", Message: &answered}, session.Entry{Type: "message", Message: &c.last})), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(script, []byte("#!/bin/sh\ncat \"$0.out\"\nexec sleep 30\n"), 0o700); err != nil {
+			if err := os.WriteFile(script, []byte("cat \"$0.out\"\nexec sleep 30\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: dir, Exe: script, Grace: 100 * time.Millisecond, Timeout: time.Second}
+			r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: dir, Exe: "/bin/sh", ExeArgs: []string{script}, Grace: 100 * time.Millisecond, Timeout: time.Second}
 			answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {})
 			if c.name == "final" {
 				ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)

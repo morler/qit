@@ -143,7 +143,7 @@ func TestManagerStatus(t *testing.T) {
 func TestManagerStartRetriesFailedServer(t *testing.T) {
 	exe, _ := os.Executable()
 	script := filepath.Join(t.TempDir(), "server")
-	m := NewManager(map[string]config.MCPServer{"late": {Command: script, Env: map[string]string{mcptest.Env: "1"}}})
+	m := NewManager(map[string]config.MCPServer{"late": {Command: "/bin/sh", Args: []string{script}, Env: map[string]string{mcptest.Env: "1"}}})
 	defer m.Close()
 	ctx := context.Background()
 	if err := m.Start(ctx, "late"); err == nil {
@@ -152,7 +152,7 @@ func TestManagerStartRetriesFailedServer(t *testing.T) {
 	if _, err := m.ServerTools(ctx, "late", ""); err == nil {
 		t.Fatal("failure not cached for normal use")
 	}
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nexec '"+exe+"'\n"), 0o700); err != nil {
+	if err := os.WriteFile(script, []byte("exec '"+exe+"'\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.Start(ctx, "late"); err != nil {
