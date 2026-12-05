@@ -144,39 +144,20 @@ func (s *Session) exec(ctx context.Context, code, src string, async bool) (strin
 	s.doneVal, s.lastOut, s.lastVal = "", "", ""
 	s.queue = nil
 	s.epoch++
-	stop := make(chan struct{})
-	interrupted, finished := false, false
-	var imu sync.Mutex
-	go func() {
-		select {
-		case <-ctx.Done():
-			imu.Lock()
-			if !finished {
-				interrupted = true
-				s.vm.Interrupt()
-			}
-			imu.Unlock()
-		case <-stop:
-		}
-	}()
+	watch := newInterruptWatch(ctx, s.vm)
 	defer func() {
-		imu.Lock()
-		finished = true
-		imu.Unlock()
-		close(stop)
+		watch.finish()
 		s.vm.Reset()
 		s.lastOut = s.out.String()
 	}()
-	wasInterrupted := func() bool { imu.Lock(); defer imu.Unlock(); return interrupted }
 	if s.Mode == "native" && !s.vm.NativeAsync() {
 		if strings.Contains(code, "await") {
 			return "", errors.New("top-level await is not supported in a script")
 		}
 		async = false
 	}
-	err := s.vm.Eval(src, async)
-	if err != nil {
-		if wasInterrupted() {
+	if err := s.vm.Eval(src, async); err != nil {
+		if watch.interrupted() {
 			return s.out.String(), errTimeout
 		}
 		return s.out.String(), err
@@ -184,56 +165,8 @@ func (s *Session) exec(ctx context.Context, code, src string, async bool) (strin
 	if s.Mode == "native" && !async {
 		return s.out.String(), nil
 	}
-	for {
-		if err := s.vm.Drain(); err != nil && !s.done {
-			if wasInterrupted() {
-				return s.out.String(), errTimeout
-			}
-			return s.out.String(), err
-		}
-		if s.done {
-			break
-		}
-		if s.pending == 0 {
-			return s.out.String(), errors.New("the script is waiting on a promise that can never settle")
-		}
-		if s.Det != nil {
-			if wasInterrupted() {
-				return s.out.String(), errTimeout
-			}
-			q := s.nextQueued()
-			s.pending--
-			ok := "0"
-			if q.resp.OK {
-				ok = "1"
-			}
-			if err := s.vm.Call("__settle", q.id, ok, q.resp.Val); err != nil {
-				if wasInterrupted() {
-					return s.out.String(), errTimeout
-				}
-				return s.out.String(), err
-			}
-			continue
-		}
-		select {
-		case r := <-s.results:
-			ep, id, _ := strings.Cut(r.id, ":")
-			if ep != fmt.Sprint(s.epoch) {
-				continue
-			}
-			s.pending--
-			if err := s.vm.Call("__settle", id, r.ok, r.val); err != nil {
-				if wasInterrupted() {
-					return s.out.String(), errTimeout
-				}
-				return s.out.String(), err
-			}
-		case <-ctx.Done():
-			s.vm.Reset()
-			_ = s.vm.Call("__abort", "cancelled")
-			_ = s.vm.Drain()
-			return s.out.String(), errTimeout
-		}
+	if err := s.settle(ctx, watch); err != nil {
+		return s.out.String(), err
 	}
 	text := s.out.String() + s.doneVal
 	if !s.doneOK {
@@ -241,4 +174,115 @@ func (s *Session) exec(ctx context.Context, code, src string, async bool) (strin
 	}
 	s.lastVal = s.doneVal
 	return text, nil
+}
+
+// interruptWatch resets the VM once if the context is cancelled before exec
+// finishes. finish stops the watcher and reports the outcome.
+type interruptWatch struct {
+	stop     chan struct{}
+	mu       sync.Mutex
+	wasCut   bool
+	finished bool
+}
+
+func newInterruptWatch(ctx context.Context, vm VM) *interruptWatch {
+	w := &interruptWatch{stop: make(chan struct{})}
+	go func() {
+		select {
+		case <-ctx.Done():
+			w.mu.Lock()
+			if !w.finished {
+				w.wasCut = true
+				vm.Interrupt()
+			}
+			w.mu.Unlock()
+		case <-w.stop:
+		}
+	}()
+	return w
+}
+
+func (w *interruptWatch) finish() {
+	w.mu.Lock()
+	w.finished = true
+	w.mu.Unlock()
+	close(w.stop)
+}
+
+func (w *interruptWatch) interrupted() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.wasCut
+}
+
+// settle drains the VM and delivers tool results until the script finishes.
+func (s *Session) settle(ctx context.Context, watch *interruptWatch) error {
+	for {
+		if err := s.vm.Drain(); err != nil && !s.done {
+			if watch.interrupted() {
+				return errTimeout
+			}
+			return err
+		}
+		if s.done {
+			return nil
+		}
+		if s.pending == 0 {
+			return errors.New("the script is waiting on a promise that can never settle")
+		}
+		if s.Det != nil {
+			if err := s.settleDeterministic(watch); err != nil {
+				return err
+			}
+			continue
+		}
+		select {
+		case r := <-s.results:
+			if err := s.settleResult(r, watch); err != nil {
+				return err
+			}
+		case <-ctx.Done():
+			s.vm.Reset()
+			_ = s.vm.Call("__abort", "cancelled")
+			_ = s.vm.Drain()
+			return errTimeout
+		}
+	}
+}
+
+// settleDeterministic answers the next queued tool call from the virtual tools.
+func (s *Session) settleDeterministic(watch *interruptWatch) error {
+	if watch.interrupted() {
+		return errTimeout
+	}
+	q := s.nextQueued()
+	s.pending--
+	ok := "0"
+	if q.resp.OK {
+		ok = "1"
+	}
+	if err := s.vm.Call("__settle", q.id, ok, q.resp.Val); err != nil {
+		if watch.interrupted() {
+			return errTimeout
+		}
+		return err
+	}
+	return nil
+}
+
+// settleResult settles one result that arrived on the shared results channel,
+// ignoring answers left over from an earlier exec.
+func (s *Session) settleResult(r result, watch *interruptWatch) error {
+	ep, id, _ := strings.Cut(r.id, ":")
+	if ep != fmt.Sprint(s.epoch) {
+		return nil
+	}
+	s.pending--
+	if err := s.vm.Call("__settle", id, r.ok, r.val); err != nil {
+		if watch.interrupted() {
+			return errTimeout
+		}
+		return err
+	}
+	return nil
 }
