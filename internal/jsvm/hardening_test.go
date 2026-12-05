@@ -129,3 +129,28 @@ func TestInternalErrorsCatchable(t *testing.T) {
 		t.Errorf("after: %v %v", ToString(v), err)
 	}
 }
+
+func TestJSONContainerAndNumberEdges(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ code, want string }{
+		{"return JSON.parse('[1,2,3]').length", "3"},
+		{"return JSON.parse('[{}]')[0] instanceof Object", "true"},
+		{"return JSON.parse('[[[]]]').length", "1"},
+		{"return JSON.parse('[0,-0,1,-1,2147483648,-2147483648,1234567890123456]').join()", "0,0,1,-1,2147483648,-2147483648,1234567890123456"},
+		{"return JSON.parse('[1.5,1e3,1E+3,1e-3,-1.25e2]').join()", "1.5,1000,1000,0.001,-125"},
+		{"return Object.keys(JSON.parse('{\"a\":1,\"b\":2,\"a\":3}')).join() + JSON.parse('{\"a\":1,\"b\":2,\"a\":3}').a", "a,b3"},
+		{"try { JSON.parse('[1,]') } catch (e) { return e.name }", "SyntaxError"},
+		{"try { JSON.parse('[1.]') } catch (e) { return e.name }", "SyntaxError"},
+		{"try { JSON.parse('[.5]') } catch (e) { return e.name }", "SyntaxError"},
+		{"try { JSON.parse('[1e]') } catch (e) { return e.name }", "SyntaxError"},
+		{"try { JSON.parse('[01]') } catch (e) { return e.name }", "SyntaxError"},
+		{"try { JSON.parse('[-]') } catch (e) { return e.name }", "SyntaxError"},
+		{"try { JSON.parse('[1 2]') } catch (e) { return e.name }", "SyntaxError"},
+	}
+	for _, c := range cases {
+		out, err := New(Options{}).RunCell("cell.js", c.code)
+		if err != nil || ToString(out) != c.want {
+			t.Errorf("%s: got %q %v, want %q", c.code, ToString(out), err, c.want)
+		}
+	}
+}

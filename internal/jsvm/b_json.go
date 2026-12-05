@@ -199,30 +199,45 @@ func (p *jsonParser) object() Value {
 		} else {
 			p.vm.defineOwn(o, propKey(key), v)
 		}
-		p.ws()
-		if p.i >= len(p.s) {
-			p.fail()
-		}
-		if p.s[p.i] == ',' {
-			p.i++
-			p.ws()
-			continue
-		}
-		if p.s[p.i] == '}' {
-			p.i++
+		if !p.elementEnd('}') {
 			break
 		}
-		p.fail()
 	}
 	p.depth--
 	if o != nil {
 		return objV(o)
 	}
-	slots := make([]Value, len(p.stack)-base)
-	copy(slots, p.stack[base:])
+	return objV(&object{shape: shape, slots: p.takeContainer(base)})
+}
+
+// elementEnd consumes the separator after a container element: it reports
+// whether another element follows and stops the loop when the container closes.
+func (p *jsonParser) elementEnd(closer byte) bool {
+	p.ws()
+	if p.i >= len(p.s) {
+		p.fail()
+	}
+	if p.s[p.i] == ',' {
+		p.i++
+		p.ws()
+		return true
+	}
+	if p.s[p.i] == closer {
+		p.i++
+		return false
+	}
+	p.fail()
+	return false
+}
+
+// takeContainer copies the values an element loop appended to the shared stack
+// and truncates the stack back to base.
+func (p *jsonParser) takeContainer(base int) []Value {
+	out := make([]Value, len(p.stack)-base)
+	copy(out, p.stack[base:])
 	clear(p.stack[base:])
 	p.stack = p.stack[:base]
-	return objV(&object{shape: shape, slots: slots})
+	return out
 }
 
 func isIndexKey(k string) bool {
@@ -245,83 +260,39 @@ func (p *jsonParser) array() Value {
 	}
 	for {
 		p.stack = append(p.stack, p.value())
-		p.ws()
-		if p.i >= len(p.s) {
-			p.fail()
-		}
-		if p.s[p.i] == ',' {
-			p.i++
-			p.ws()
-			continue
-		}
-		if p.s[p.i] == ']' {
-			p.i++
+		if !p.elementEnd(']') {
 			break
 		}
-		p.fail()
 	}
 	p.depth--
-	vals := make([]Value, len(p.stack)-base)
-	copy(vals, p.stack[base:])
-	clear(p.stack[base:])
-	p.stack = p.stack[:base]
-	return objV(&object{shape: p.vm.arrayRoot, arr: vals, class: classArray})
+	return objV(&object{shape: p.vm.arrayRoot, arr: p.takeContainer(base), class: classArray})
 }
+
+// jsonFastIntDigits is the longest integer literal worth converting by hand
+// instead of going through strconv; JSON.parse only ever sees plain integers here.
+const jsonFastIntDigits = 16
 
 func (p *jsonParser) number() Value {
 	start := p.i
-	s := p.s
-	i := p.i
-	neg := false
-	if s[i] == '-' {
-		neg = true
-		i++
-	}
-	if i >= len(s) {
-		p.i = i
-		p.fail()
-	}
-	if s[i] == '0' {
-		i++
-	} else if s[i] >= '1' && s[i] <= '9' {
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			i++
-		}
-	} else {
-		p.i = i
+	neg := p.neg()
+	if !p.intPart() {
 		p.fail()
 	}
 	simple := true
-	if i < len(s) && s[i] == '.' {
+	if p.dot() {
 		simple = false
-		i++
-		d := i
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			i++
-		}
-		if d == i {
-			p.i = i
+		if !p.fraction() {
 			p.fail()
 		}
 	}
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+	if p.exponent() {
 		simple = false
-		i++
-		if i < len(s) && (s[i] == '+' || s[i] == '-') {
-			i++
-		}
-		d := i
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			i++
-		}
-		if d == i {
-			p.i = i
+		if !p.exponentDigits() {
 			p.fail()
 		}
 	}
-	p.i = i
-	text := s[start:i]
-	if simple && len(text) < 16 {
+	text := p.s[start:p.i]
+	if simple && len(text) < jsonFastIntDigits {
 		n := 0
 		for _, c := range []byte(strings.TrimPrefix(text, "-")) {
 			n = n*10 + int(c-'0')
@@ -342,6 +313,71 @@ func (p *jsonParser) number() Value {
 	}
 	return num(f)
 }
+
+func (p *jsonParser) neg() bool {
+	if p.i < len(p.s) && p.s[p.i] == '-' {
+		p.i++
+		return true
+	}
+	return false
+}
+
+// intPart scans "0" or a non-zero digit run; it reports whether a number was
+// found and leaves p.i on the first byte after it.
+func (p *jsonParser) intPart() (ok bool) {
+	if p.i >= len(p.s) {
+		return false
+	}
+	switch c := p.s[p.i]; {
+	case c == '0':
+		p.i++
+		return true
+	case c >= '1' && c <= '9':
+		for p.i < len(p.s) && digit(p.s[p.i]) {
+			p.i++
+		}
+		return true
+	}
+	return false
+}
+
+func (p *jsonParser) dot() bool {
+	if p.i < len(p.s) && p.s[p.i] == '.' {
+		p.i++
+		return true
+	}
+	return false
+}
+
+// fraction scans the digits after the decimal point.
+func (p *jsonParser) fraction() bool {
+	from := p.i
+	for p.i < len(p.s) && digit(p.s[p.i]) {
+		p.i++
+	}
+	return p.i > from
+}
+
+func (p *jsonParser) exponent() bool {
+	if p.i < len(p.s) && (p.s[p.i] == 'e' || p.s[p.i] == 'E') {
+		p.i++
+		if p.i < len(p.s) && (p.s[p.i] == '+' || p.s[p.i] == '-') {
+			p.i++
+		}
+		return true
+	}
+	return false
+}
+
+func (p *jsonParser) exponentDigits() bool {
+	from := p.i
+	for p.i < len(p.s) && digit(p.s[p.i]) {
+		p.i++
+	}
+	return p.i > from
+}
+
+func digit(c byte) bool { return c >= '0' && c <= '9' }
 
 func (p *jsonParser) rawKey() string {
 	v, _, esc := p.plain()
