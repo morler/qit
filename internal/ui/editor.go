@@ -35,6 +35,8 @@ type Editor struct {
 	images    []string
 	histPath  string
 	history   []string
+	// runEditor replaces the +$EDITOR+ round trip in tests.
+	runEditor func(string) (string, error)
 }
 
 func NewEditor(t *Terminal, p *Printer, histPath string) *Editor {
@@ -111,77 +113,134 @@ func (e *Editor) ReadLine(prompt, initial string) (string, error) {
 		if woken && e.emptyLine(st) {
 			return "", ErrWake
 		}
-		var k Key
-		select {
-		case <-e.Interrupt:
-			cleared := false
-			e.P.Locked(func() {
-				if len(st.buf) > 0 {
-					st.buf, st.pos = nil, 0
-					cleared = true
-				}
-			})
-			if cleared {
+		k, ev := e.nextEvent()
+		switch ev {
+		case eventInterrupt:
+			if e.clearLine(st) {
 				e.P.RenderPrompt()
 				continue
 			}
 			e.P.FinishPrompt()
 			return "", ErrInterrupt
-		case <-e.Wake:
+		case eventWake:
 			woken = e.woken()
 			continue
-		case k = <-e.T.Keys:
 		}
-		if submit, handled := e.hook(st, k); handled {
-			if submit {
-				var line string
-				e.P.Locked(func() { line = string(st.buf) })
-				e.P.FinishPrompt()
-				e.addHistory(line)
-				return line, nil
-			}
-			e.P.RenderPrompt()
-			continue
+		r := e.handleKey(st, k, &histIdx, &draft)
+		switch r.outcome {
+		case keySubmitted:
+			return r.line, nil
+		case keyFinished:
+			return "", r.err
 		}
-		switch k.Kind {
-		case KeyEnter:
-			var line string
-			e.P.Locked(func() { line = string(st.buf) })
-			e.P.FinishPrompt()
-			e.addHistory(line)
-			return line, nil
-		case KeyEOF:
-			empty := false
-			e.P.Locked(func() { empty = len(st.buf) == 0 })
-			if empty {
-				time.Sleep(20 * time.Millisecond)
-				empty = len(e.T.Keys) == 0
-			}
-			if empty {
-				e.P.FinishPrompt()
-				return "", ErrEOF
-			}
-		case KeyModeToggle:
-			if e.OnToggle != nil {
-				prompt := e.OnToggle()
-				e.P.Locked(func() { st.prompt = prompt })
-			}
-		case KeyEditor:
-			var cur string
-			e.P.Locked(func() { cur = string(st.buf) })
-			text, err := e.external(cur)
-			if err == nil {
-				e.P.Locked(func() { st.set(text) })
-			}
-		case KeyClear:
-			e.P.ClearScreen()
-		}
-		e.P.Locked(func() { e.apply(st, k, &histIdx, &draft) })
-		if woken && e.emptyLine(st) {
+		if r.outcome == keyApplied && woken && e.emptyLine(st) {
 			return "", ErrWake
 		}
 		e.P.RenderPrompt()
 	}
+}
+
+type editorEvent int
+
+const (
+	eventKey editorEvent = iota
+	eventInterrupt
+	eventWake
+)
+
+// nextEvent waits for the next key press, wake-up or interrupt.
+func (e *Editor) nextEvent() (Key, editorEvent) {
+	select {
+	case <-e.Interrupt:
+		return Key{}, eventInterrupt
+	case <-e.Wake:
+		return Key{}, eventWake
+	case k := <-e.T.Keys:
+		return k, eventKey
+	}
+}
+
+// clearLine empties a non-empty line and reports whether it did.
+func (e *Editor) clearLine(st *lineState) bool {
+	cleared := false
+	e.P.Locked(func() {
+		if len(st.buf) > 0 {
+			st.buf, st.pos = nil, 0
+			cleared = true
+		}
+	})
+	return cleared
+}
+
+type keyOutcome int
+
+const (
+	// keyApplied means the key was handled by apply and the prompt is redrawn.
+	keyApplied keyOutcome = iota
+	// keyRedraw means a hook consumed the key and the caller just redraws.
+	keyRedraw
+	keySubmitted
+	keyFinished
+)
+
+type keyResult struct {
+	outcome keyOutcome
+	line    string
+	err     error
+}
+
+// handleKey runs the paste/mode/editor/clear branches for one key, then apply.
+func (e *Editor) handleKey(st *lineState, k Key, histIdx *int, draft *string) keyResult {
+	if submit, handled := e.hook(st, k); handled {
+		if submit {
+			return e.submitLine(st)
+		}
+		return keyResult{outcome: keyRedraw}
+	}
+	switch k.Kind {
+	case KeyEnter:
+		return e.submitLine(st)
+	case KeyEOF:
+		if e.lineEmptyAfterDrain(st) {
+			e.P.FinishPrompt()
+			return keyResult{outcome: keyFinished, err: ErrEOF}
+		}
+	case KeyModeToggle:
+		if e.OnToggle != nil {
+			prompt := e.OnToggle()
+			e.P.Locked(func() { st.prompt = prompt })
+		}
+	case KeyEditor:
+		var cur string
+		e.P.Locked(func() { cur = string(st.buf) })
+		if text, err := e.external(cur); err == nil {
+			e.P.Locked(func() { st.set(text) })
+		}
+	case KeyClear:
+		e.P.ClearScreen()
+	}
+	e.P.Locked(func() { e.apply(st, k, histIdx, draft) })
+	return keyResult{outcome: keyApplied}
+}
+
+func (e *Editor) submitLine(st *lineState) keyResult {
+	var line string
+	e.P.Locked(func() { line = string(st.buf) })
+	e.P.FinishPrompt()
+	e.addHistory(line)
+	return keyResult{outcome: keySubmitted, line: line}
+}
+
+// lineEmptyAfterDrain treats EOF on an empty line as the terminal closing
+// unless a key arrived while we waited.
+func (e *Editor) lineEmptyAfterDrain(st *lineState) bool {
+	empty := false
+	e.P.Locked(func() { empty = len(st.buf) == 0 })
+	if empty {
+		time.Sleep(20 * time.Millisecond)
+		empty = len(e.T.Keys) == 0
+	}
+	return empty
 }
 
 func (e *Editor) woken() bool {
@@ -381,6 +440,9 @@ func (st *lineState) insert(rs []rune) {
 }
 
 func (e *Editor) external(text string) (string, error) {
+	if e.runEditor != nil {
+		return e.runEditor(text)
+	}
 	f, err := os.CreateTemp("", "qit-*.md")
 	if err != nil {
 		return "", err

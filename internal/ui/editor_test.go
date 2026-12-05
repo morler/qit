@@ -457,3 +457,93 @@ func TestCollectCopiesTheSessionID(t *testing.T) {
 	cancel()
 	<-done
 }
+
+func TestHandleKeyModeEditorAndClear(t *testing.T) {
+	toggled := 0
+	clearOut := func(t *testing.T) (*os.File, func() string) {
+		t.Helper()
+		f, err := os.CreateTemp(t.TempDir(), "clear")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() })
+		return f, func() string {
+			data, err := os.ReadFile(f.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(data)
+		}
+	}
+	cases := []struct {
+		name    string
+		key     Key
+		initial string
+		setup   func(e *Editor)
+		want    string
+		outcome keyOutcome
+	}{
+		{"mode toggle changes prompt", Key{Kind: KeyModeToggle}, "", func(e *Editor) {
+			e.OnToggle = func() string {
+				toggled++
+				return "ro> "
+			}
+		}, "", keyApplied},
+		{"editor replaces the line", Key{Kind: KeyEditor}, "old", func(e *Editor) {
+			e.runEditor = func(string) (string, error) { return "new", nil }
+		}, "new", keyApplied},
+		{"editor failure keeps the line", Key{Kind: KeyEditor}, "old", func(e *Editor) {
+			e.runEditor = func(string) (string, error) { return "", errors.New("no editor") }
+		}, "old", keyApplied},
+		{"enter submits", Key{Kind: KeyEnter}, "sent", nil, "sent", keySubmitted},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := testEditor(t)
+			if c.setup != nil {
+				c.setup(e)
+			}
+			st := &lineState{buf: []rune(c.initial), pos: len([]rune(c.initial))}
+			histIdx, draft := len(e.history), ""
+			r := e.handleKey(st, c.key, &histIdx, &draft)
+			if r.outcome != c.outcome {
+				t.Fatalf("outcome %v, want %v", r.outcome, c.outcome)
+			}
+			if r.outcome == keySubmitted && r.line != c.want {
+				t.Errorf("submitted %q, want %q", r.line, c.want)
+			}
+			if string(st.buf) != c.want {
+				t.Errorf("buf %q, want %q", string(st.buf), c.want)
+			}
+		})
+	}
+	if toggled != 1 {
+		t.Errorf("toggle called %d times", toggled)
+	}
+
+	t.Run("clear screen", func(t *testing.T) {
+		e := testEditor(t)
+		out, read := clearOut(t)
+		e.P = NewPrinter(out)
+		st := &lineState{buf: []rune("keep"), pos: 4}
+		histIdx, draft := len(e.history), ""
+		e.handleKey(st, Key{Kind: KeyClear}, &histIdx, &draft)
+		if got := read(); !strings.Contains(got, "\x1b[2J") {
+			t.Errorf("clear wrote %q, want the clear-screen escape", got)
+		}
+	})
+}
+
+func TestClearLine(t *testing.T) {
+	e := testEditor(t)
+	st := &lineState{buf: []rune("abc"), pos: 3}
+	if !e.clearLine(st) {
+		t.Error("clearLine reported nothing cleared")
+	}
+	if len(st.buf) != 0 || st.pos != 0 {
+		t.Errorf("after clear buf %q pos %d", string(st.buf), st.pos)
+	}
+	if e.clearLine(st) {
+		t.Error("clearLine on an empty line reported a change")
+	}
+}
