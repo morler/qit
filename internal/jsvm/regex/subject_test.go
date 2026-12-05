@@ -221,3 +221,40 @@ func TestBytesGroupEndsMidPair(t *testing.T) {
 		t.Errorf("byte start inside a 2-byte char: %v", m)
 	}
 }
+
+func TestStepBackSentinelAtOrBeforeOrigin(t *testing.T) {
+	// stepBack returns -1 for i <= 0; callers rely on -1 meaning "before the
+	// subject start" (see giveBack's p < f.a check). Turning it into 0 would make
+	// backtracking revisit the same position and loop.
+	cases := []struct {
+		name string
+		s    string
+		i    int
+		want int
+	}{
+		{"empty string", "", 0, -1},
+		{"index zero", "abc", 0, -1},
+		{"negative index", "abc", -1, -1},
+		{"ascii", "abc", 2, 1},
+		{"surrogate pair", "\xed\xa0\xbd\xed\xb8\x80", 6, 3},
+		{"three continuation bytes", "\x80\x80\x80a", 4, 3},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := stepBack(c.s, c.i); got != c.want {
+				t.Errorf("stepBack(%q, %d) = %d, want %d", c.s, c.i, got, c.want)
+			}
+		})
+	}
+}
+
+func TestCursorBackRefusesOrigin(t *testing.T) {
+	// start() only calls back when a[cWork] > 0; the guard keeps that invariant
+	// from turning into a negative index if it is ever violated.
+	for _, s := range []string{"", "abc", "😀"} {
+		c := NewSubject(s).sj.cursor(false)
+		if _, ok := c.back([3]int{}); ok {
+			t.Errorf("back at origin of %q unexpectedly succeeded", s)
+		}
+	}
+}

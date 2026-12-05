@@ -102,6 +102,9 @@ func charWidth(s string, i int) int {
 }
 
 func stepBack(s string, i int) int {
+	if i <= 0 {
+		return -1
+	}
 	i--
 	for k := 0; k < 3 && i > 0 && s[i]&0xC0 == 0x80; k++ {
 		i--

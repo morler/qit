@@ -206,6 +206,9 @@ func (t *track) checkpoint(target, by int) [3]int {
 }
 
 func (c cursor) back(p [3]int) ([3]int, bool) {
+	if p[cWork] <= 0 {
+		return p, false
+	}
 	j := stepBack(c.w, p[cWork])
 	q := c.step([3]int{j, 0, 0})
 	if q[cWork] != p[cWork] {
