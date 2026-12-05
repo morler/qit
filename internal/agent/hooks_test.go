@@ -426,3 +426,54 @@ func TestHooksSeeHeadless(t *testing.T) {
 		t.Errorf("headless: %q", extra)
 	}
 }
+
+func TestHookPayloadFieldContract(t *testing.T) {
+	t.Parallel()
+	check := func(t *testing.T, event string, p *hookPayload, want map[string]bool) {
+		t.Helper()
+		p.SessionID, p.TranscriptPath = "s", "/s.jsonl"
+		p.Cwd, p.HookEventName, p.PermissionMode = "/w", event, "plan"
+		raw, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		for k := range got {
+			if !want[k] {
+				t.Errorf("%s payload has unexpected field %q: %s", event, k, raw)
+			}
+		}
+		for k, ok := range want {
+			if ok {
+				if _, found := got[k]; !found {
+					t.Errorf("%s payload is missing field %q: %s", event, k, raw)
+				}
+			}
+		}
+	}
+	common := []string{"cwd", "hook_event_name", "permission_mode", "session_id", "transcript_path"}
+	with := func(extra ...string) map[string]bool {
+		m := map[string]bool{}
+		for _, k := range append(common, extra...) {
+			m[k] = true
+		}
+		return m
+	}
+	tool, id, prompt := "run", "call_1", "hi"
+	active, last := true, "done"
+	t.Run("pre", func(t *testing.T) {
+		check(t, "PreToolUse", &hookPayload{ToolInput: map[string]any{}, ToolName: &tool, ToolUseID: &id}, with("tool_input", "tool_name", "tool_use_id"))
+	})
+	t.Run("post", func(t *testing.T) {
+		check(t, "PostToolUse", &hookPayload{ToolInput: map[string]any{}, ToolName: &tool, ToolResponse: &toolResponse{Output: "out"}, ToolUseID: &id}, with("tool_input", "tool_name", "tool_response", "tool_use_id"))
+	})
+	t.Run("prompt", func(t *testing.T) {
+		check(t, "UserPromptSubmit", &hookPayload{Prompt: &prompt}, with("prompt"))
+	})
+	t.Run("stop", func(t *testing.T) {
+		check(t, "Stop", &hookPayload{LastAssistantMessage: &last, StopHookActive: &active}, with("last_assistant_message", "stop_hook_active"))
+	})
+}

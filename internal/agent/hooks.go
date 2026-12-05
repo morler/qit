@@ -210,7 +210,29 @@ func (m hookMatcher) matches(names []string) bool {
 	return false
 }
 
-func (h *Hooks) run(ctx context.Context, event string, names []string, payload map[string]any) []hookOutcome {
+// hookPayload is the JSON object handed to hook commands. The event-specific
+// fields are pointers or omitempty so only the fields that event defines are sent.
+type hookPayload struct {
+	Cwd                  string        `json:"cwd"`
+	HookEventName        string        `json:"hook_event_name"`
+	LastAssistantMessage *string       `json:"last_assistant_message,omitempty"`
+	PermissionMode       string        `json:"permission_mode"`
+	Prompt               *string       `json:"prompt,omitempty"`
+	SessionID            string        `json:"session_id"`
+	StopHookActive       *bool         `json:"stop_hook_active,omitempty"`
+	ToolInput            any           `json:"tool_input,omitempty"`
+	ToolName             *string       `json:"tool_name,omitempty"`
+	ToolResponse         *toolResponse `json:"tool_response,omitempty"`
+	ToolUseID            *string       `json:"tool_use_id,omitempty"`
+	TranscriptPath       string        `json:"transcript_path"`
+}
+
+type toolResponse struct {
+	IsError bool   `json:"is_error"`
+	Output  string `json:"output"`
+}
+
+func (h *Hooks) run(ctx context.Context, event string, names []string, payload *hookPayload) []hookOutcome {
 	if h.Empty() {
 		return nil
 	}
@@ -246,10 +268,10 @@ func (h *Hooks) run(ctx context.Context, event string, names []string, payload m
 			mode = "acceptEdits"
 		}
 	}
-	payload["session_id"], payload["transcript_path"] = h.sessionRef()
-	payload["cwd"] = h.Cwd
-	payload["hook_event_name"] = event
-	payload["permission_mode"] = mode
+	payload.SessionID, payload.TranscriptPath = h.sessionRef()
+	payload.Cwd = h.Cwd
+	payload.HookEventName = event
+	payload.PermissionMode = mode
 	input, _ := json.Marshal(payload)
 	var waited []hookCmd
 	for _, c := range cmds {
@@ -432,7 +454,8 @@ func toolInput(call tools.HookCall) any {
 
 func (h *Hooks) PreToolUse(ctx context.Context, call tools.HookCall) (bool, string, json.RawMessage) {
 	var updated json.RawMessage
-	for _, o := range h.run(ctx, "PreToolUse", call.Names, map[string]any{"tool_name": call.Tool, "tool_input": toolInput(call), "tool_use_id": call.ID}) {
+	tool, id := call.Tool, call.ID
+	for _, o := range h.run(ctx, "PreToolUse", call.Names, &hookPayload{ToolInput: toolInput(call), ToolName: &tool, ToolUseID: &id}) {
 		if r := h.failureBlock("PreToolUse", call.Tool, o); r != "" {
 			return true, r, nil
 		}
@@ -459,7 +482,13 @@ func (h *Hooks) PreToolUse(ctx context.Context, call tools.HookCall) (bool, stri
 func (h *Hooks) PostToolUse(ctx context.Context, call tools.HookCall, res tools.Result) (string, *tools.ToolOutput) {
 	var notes []string
 	var updated *tools.ToolOutput
-	payload := map[string]any{"tool_name": call.Tool, "tool_input": toolInput(call), "tool_use_id": call.ID, "tool_response": map[string]any{"output": res.Text, "is_error": res.IsError}}
+	tool, id := call.Tool, call.ID
+	payload := &hookPayload{
+		ToolInput:    toolInput(call),
+		ToolName:     &tool,
+		ToolResponse: &toolResponse{IsError: res.IsError, Output: res.Text},
+		ToolUseID:    &id,
+	}
 	for _, o := range h.run(ctx, "PostToolUse", call.Names, payload) {
 		if r := h.failureBlock("PostToolUse", call.Tool, o); r != "" {
 			notes = append(notes, r)
@@ -516,7 +545,7 @@ func (h *Hooks) UserPromptSubmit(ctx context.Context, prompt string) (blocked bo
 		return false, "", ""
 	}
 	var ctxs []string
-	for _, o := range h.run(ctx, "UserPromptSubmit", nil, map[string]any{"prompt": prompt}) {
+	for _, o := range h.run(ctx, "UserPromptSubmit", nil, &hookPayload{Prompt: &prompt}) {
 		if r := h.failureBlock("UserPromptSubmit", "", o); r != "" {
 			return true, r, ""
 		}
@@ -538,7 +567,7 @@ func (h *Hooks) UserPromptSubmit(ctx context.Context, prompt string) (blocked bo
 }
 
 func (h *Hooks) Stop(ctx context.Context, lastText string, active bool) (bool, string) {
-	for _, o := range h.run(ctx, "Stop", nil, map[string]any{"stop_hook_active": active, "last_assistant_message": lastText}) {
+	for _, o := range h.run(ctx, "Stop", nil, &hookPayload{LastAssistantMessage: &lastText, StopHookActive: &active}) {
 		if o.code == 2 {
 			return true, h.capText(strings.TrimSpace(o.stderr))
 		}
