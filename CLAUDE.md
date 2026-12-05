@@ -9,7 +9,8 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 - Build: `go build -o qi .`
 - Test: `go test ./...`; `task test` runs every test uncached and fails when the suite takes 5s or more (local budget, ~4s now)
 - Race: `go test -race ./...` is what CI runs (plus gofmt, vet, golangci-lint, bwrap installed for the Linux sandbox); `task ch` does not run `-race`, so run it yourself after concurrency changes
-- Format, vet, lint, test: `task ch` (fmt and lint in parallel, then `task test`; lint runs golangci-lint v2.15.0 via `go run`, same as CI)
+- Format, vet, lint, test, security: `task ch` (fmt and lint in parallel, then `task test` and `task security`; lint runs golangci-lint v2.15.0 via `go run`, same as CI)
+- Hooks: `lefthook.yml` runs gofmt on staged files plus `task lint` and `go test ./...` on pre-commit; `actionlint` and `task ch` (go test, task security) run on pre-push. Run `lefthook install` once after checkout.
 - Golden requests: `go test ./internal/app -run TestRequestBodiesPinned -update` rewrites `internal/app/testdata/request-*.json`; only update when the request change is intended, and read the diff
 - Headless smoke test: `./qi -q "prompt" </dev/null` (uses `~/.config/qi/config.json`); `./qi -check-config [-config f] [-p name]` validates config without calling the API
 - Compaction by hand: `-config` with a copy of the config and a small `compact_at` (`20000` or `1.5%`); prompt and tools alone are ~5k tokens, so lower values pause auto-compaction

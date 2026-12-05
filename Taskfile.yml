@@ -14,6 +14,7 @@ tasks:
     silent: true
     cmds:
       - |
+        export LC_ALL=C.UTF-8
         now() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
         go test -run '^$' ./... >/dev/null || exit 1
         start=$(now)
@@ -34,13 +35,30 @@ tasks:
     - go fmt ./...
 
   lint:
-    - go vet ./...
-    - GOTOOLCHAIN=$(go env GOVERSION) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run
+    desc: Run go vet and golangci-lint
+    cmds:
+      - go vet ./...
+      - GOTOOLCHAIN=$(go env GOVERSION) go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run
+
+  security:
+    desc: Run Actions, dependency and secret checks
+    cmds:
+      - actionlint
+      - osv-scanner scan source --x-exclude vendor .
+      - govulncheck ./...
+      - trufflehog filesystem . --no-update --only-verified --fail
+
+  audit:
+    desc: Run non-blocking zizmor and gosec reports
+    cmds:
+      - zizmor --no-progress . || true
+      - gosec -quiet ./... || true
 
   ch:
     deps: [fmt, lint]
     cmds:
       - task: test
+      - task: security
 
   release:
     - |

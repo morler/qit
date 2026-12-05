@@ -1,0 +1,20 @@
+pre-commit:
+  parallel: true
+  commands:
+    gofmt:
+      glob: "*.go"
+      run: test -z "$(gofmt -l {staged_files})" || { gofmt -l {staged_files}; exit 1; }
+    lint:
+      glob: "*.go"
+      run: task lint
+    test:
+      glob: "*.go"
+      run: LC_ALL=C.UTF-8 go test ./...
+
+pre-push:
+  commands:
+    gofmt:
+      glob: "*.{yml,yaml}"
+      run: actionlint
+    check:
+      run: task ch
