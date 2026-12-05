@@ -45,18 +45,92 @@ type oaToolCall struct {
 	} `json:"function"`
 }
 
-func (o *OpenAI) buildMessages(req Request) []map[string]any {
-	var out []map[string]any
+// The request body is built from these types rather than ad hoc maps. JSON
+// object keys come out sorted, so each struct lists its fields in key order:
+// that keeps the output byte-identical to the maps this replaced.
+type oaTextPart struct {
+	CacheControl map[string]any `json:"cache_control,omitempty"`
+	Text         string         `json:"text"`
+	Type         string         `json:"type"`
+}
+
+type oaImage struct {
+	URL string `json:"url"`
+}
+
+type oaImagePart struct {
+	CacheControl map[string]any `json:"cache_control,omitempty"`
+	ImageURL     oaImage        `json:"image_url"`
+	Type         string         `json:"type"`
+}
+
+type oaMessage struct {
+	Content          any               `json:"content"`
+	ReasoningDetails []json.RawMessage `json:"reasoning_details,omitempty"`
+	Role             string            `json:"role"`
+	ToolCallID       *string           `json:"tool_call_id,omitempty"`
+	ToolCalls        []oaToolCall      `json:"tool_calls,omitempty"`
+}
+
+type oaToolFunction struct {
+	Description string          `json:"description"`
+	Name        string          `json:"name"`
+	Parameters  json.RawMessage `json:"parameters"`
+}
+
+type oaTool struct {
+	Function oaToolFunction `json:"function"`
+	Type     string         `json:"type"`
+}
+
+type oaReasoning struct {
+	Effort string `json:"effort"`
+}
+
+type oaStreamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
+}
+
+type oaUsageFlag struct {
+	Include bool `json:"include"`
+}
+
+type oaBody struct {
+	MaxCompletionTokens int             `json:"max_completion_tokens,omitempty"`
+	MaxTokens           int             `json:"max_tokens,omitempty"`
+	Messages            []oaMessage     `json:"messages"`
+	Model               string          `json:"model"`
+	Reasoning           *oaReasoning    `json:"reasoning,omitempty"`
+	ReasoningEffort     string          `json:"reasoning_effort,omitempty"`
+	Stream              bool            `json:"stream"`
+	StreamOptions       oaStreamOptions `json:"stream_options"`
+	Tools               []oaTool        `json:"tools,omitempty"`
+	Usage               *oaUsageFlag    `json:"usage,omitempty"`
+}
+
+func textPart(text string) oaTextPart {
+	return oaTextPart{Text: text, Type: "text"}
+}
+
+func imagePart(b Block) oaImagePart {
+	return oaImagePart{
+		ImageURL: oaImage{URL: "data:" + b.MediaType + ";base64," + b.Data},
+		Type:     "image_url",
+	}
+}
+
+func (o *OpenAI) buildMessages(req Request) []oaMessage {
+	var out []oaMessage
 	if req.System != "" {
 		var parts []any
 		for _, sp := range req.SystemParts() {
-			part := map[string]any{"type": "text", "text": sp.Text}
+			part := textPart(sp.Text)
 			if o.CacheControl && sp.Cache {
-				part["cache_control"] = cacheMark(req.CacheTTL)
+				part.CacheControl = cacheMark(req.CacheTTL)
 			}
 			parts = append(parts, part)
 		}
-		out = append(out, map[string]any{"role": "system", "content": parts})
+		out = append(out, oaMessage{Content: parts, Role: "system"})
 	}
 	for _, m := range MergeConsecutive(req.Messages) {
 		if m.Role == RoleAssistant {
@@ -72,47 +146,48 @@ func (o *OpenAI) buildMessages(req Request) []map[string]any {
 				if text == "" {
 					text = "(no output)"
 				}
-				out = append(out, map[string]any{
-					"role":         "tool",
-					"tool_call_id": b.ToolUseID,
-					"content":      []any{map[string]any{"type": "text", "text": text}},
+				id := b.ToolUseID
+				out = append(out, oaMessage{
+					Content:    []any{textPart(text)},
+					Role:       "tool",
+					ToolCallID: &id,
 				})
 				for _, img := range b.Images {
 					toolImages = append(toolImages, imagePart(img))
 				}
 			case BlockText:
-				parts = append(parts, map[string]any{"type": "text", "text": b.Text})
+				parts = append(parts, textPart(b.Text))
 			case BlockImage:
 				parts = append(parts, imagePart(b))
 			}
 		}
 		if len(toolImages) > 0 {
-			parts = append([]any{map[string]any{"type": "text", "text": "Images returned by the tool calls above:"}}, append(toolImages, parts...)...)
+			lead := []any{textPart("Images returned by the tool calls above:")}
+			parts = append(append(lead, toolImages...), parts...)
 		}
 		if len(parts) > 0 {
-			out = append(out, map[string]any{"role": "user", "content": parts})
+			out = append(out, oaMessage{Content: parts, Role: "user"})
 		}
 	}
 	if o.CacheControl && len(out) > 0 {
-		last := out[len(out)-1]
-		if parts, ok := last["content"].([]any); ok && len(parts) > 0 {
-			if p, ok := parts[len(parts)-1].(map[string]any); ok {
-				p["cache_control"] = cacheMark(req.CacheTTL)
+		last := &out[len(out)-1]
+		if parts, ok := last.Content.([]any); ok && len(parts) > 0 {
+			mark := cacheMark(req.CacheTTL)
+			switch p := parts[len(parts)-1].(type) {
+			case oaTextPart:
+				p.CacheControl = mark
+				parts[len(parts)-1] = p
+			case oaImagePart:
+				p.CacheControl = mark
+				parts[len(parts)-1] = p
 			}
 		}
 	}
 	return out
 }
 
-func imagePart(b Block) map[string]any {
-	return map[string]any{
-		"type":      "image_url",
-		"image_url": map[string]any{"url": "data:" + b.MediaType + ";base64," + b.Data},
-	}
-}
-
-func (o *OpenAI) assistantMessage(m Message, model string) map[string]any {
-	msg := map[string]any{"role": "assistant"}
+func (o *OpenAI) assistantMessage(m Message, model string) oaMessage {
+	msg := oaMessage{Role: "assistant"}
 	var text strings.Builder
 	var calls []oaToolCall
 	var details []json.RawMessage
@@ -136,51 +211,43 @@ func (o *OpenAI) assistantMessage(m Message, model string) map[string]any {
 			}
 		}
 	}
-	msg["content"] = text.String()
-	if len(calls) > 0 {
-		msg["tool_calls"] = calls
-	}
+	msg.Content = text.String()
+	msg.ToolCalls = calls
 	if len(details) > 0 && o.OpenRouter {
-		msg["reasoning_details"] = details
+		msg.ReasoningDetails = details
 	}
 	return msg
 }
 
-func (o *OpenAI) buildBody(req Request) map[string]any {
-	body := map[string]any{
-		"model":          req.Model,
-		"stream":         true,
-		"stream_options": map[string]any{"include_usage": true},
-		"messages":       o.buildMessages(req),
+func (o *OpenAI) buildBody(req Request) oaBody {
+	body := oaBody{
+		Messages:      o.buildMessages(req),
+		Model:         req.Model,
+		Stream:        true,
+		StreamOptions: oaStreamOptions{IncludeUsage: true},
 	}
 	if len(req.Tools) > 0 {
-		var tools []any
 		for _, t := range req.Tools {
-			tools = append(tools, map[string]any{
-				"type": "function",
-				"function": map[string]any{
-					"name":        t.Name,
-					"description": t.Description,
-					"parameters":  t.Schema,
-				},
+			body.Tools = append(body.Tools, oaTool{
+				Function: oaToolFunction{Description: t.Description, Name: t.Name, Parameters: t.Schema},
+				Type:     "function",
 			})
 		}
-		body["tools"] = tools
 	}
 	if o.OpenRouter {
-		body["usage"] = map[string]any{"include": true}
+		body.Usage = &oaUsageFlag{Include: true}
 		if req.ReasoningEffort != "" {
-			body["reasoning"] = map[string]any{"effort": req.ReasoningEffort}
+			body.Reasoning = &oaReasoning{Effort: req.ReasoningEffort}
 		}
 		if req.MaxTokens > 0 {
-			body["max_tokens"] = req.MaxTokens
+			body.MaxTokens = req.MaxTokens
 		}
 	} else {
 		if req.ReasoningEffort != "" {
-			body["reasoning_effort"] = req.ReasoningEffort
+			body.ReasoningEffort = req.ReasoningEffort
 		}
 		if req.MaxTokens > 0 {
-			body["max_completion_tokens"] = req.MaxTokens
+			body.MaxCompletionTokens = req.MaxTokens
 		}
 	}
 	return body
