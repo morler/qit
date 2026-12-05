@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
+	"github.com/paul-nameless/qit/internal/config"
 )
 
 type subagentArgs struct {

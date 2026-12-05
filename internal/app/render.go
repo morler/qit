@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/tools"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 const compactionRole llm.Role = "compaction"

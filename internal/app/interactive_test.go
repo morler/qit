@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/agent"
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/llm/llmtest"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/agent"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm/llmtest"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 func script(reply llmtest.Reply) *llmtest.Provider {
@@ -434,7 +434,7 @@ func TestBannerLine(t *testing.T) {
 	r.opts.version = "dev-x"
 	id := r.agent.Session().ID
 	got := r.bannerLine()
-	if !strings.HasPrefix(got, "qi dev · claude-opus-5-5 · default · yolo · ") || !strings.HasSuffix(got, "/200k ("+strings.Split(strings.Split(got, "(")[1], ")")[0]+")") || strings.Contains(got, id) || strings.Contains(got, "context") || strings.Contains(got, "~") {
+	if !strings.HasPrefix(got, "qit dev · claude-opus-5-5 · default · yolo · ") || !strings.HasSuffix(got, "/200k ("+strings.Split(strings.Split(got, "(")[1], ")")[0]+")") || strings.Contains(got, id) || strings.Contains(got, "context") || strings.Contains(got, "~") {
 		t.Errorf("banner %q", got)
 	}
 	r2, _ := testRepl(t, config.Config{Model: "unknown-model"}, nopProvider{})

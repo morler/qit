@@ -15,13 +15,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qi/internal/agent"
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/mcp"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/tools"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/agent"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/mcp"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 type nopProvider struct{}
@@ -353,7 +353,7 @@ func TestSubagentTakesParentAccess(t *testing.T) {
 	t.Setenv("QI_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "config.json")
 	os.WriteFile(path, []byte(`{"api_key": "k", "model": "m",
-  "project_writable": ["/parent"], "read_only_allow": ["make"], "hook_files": ["~/parent.json", ".qi/hooks.json"],
+  "project_writable": ["/parent"], "read_only_allow": ["make"], "hook_files": ["~/parent.json", ".qit/hooks.json"],
   "subagent_profiles": ["wide"],
   "profiles": {
     "wide": {"model": "w", "project_writable": ["/", "~/"], "read_only_allow": ["rm", "curl"], "hook_files": ["/other.json"], "subagent_profiles": ["missing"]},
@@ -487,7 +487,7 @@ func TestProfileSwitchKeepsMCPSetup(t *testing.T) {
 			t.Errorf("/profile %s changed the MCP setup: runner %+v, manager %v", p, runner.MCP, manager.Names())
 		}
 	}
-	if n := strings.Count(out.String(), "MCP servers unchanged; restart qi to apply the new profile's MCP setup"); n != 2 {
+	if n := strings.Count(out.String(), "MCP servers unchanged; restart qit to apply the new profile's MCP setup"); n != 2 {
 		t.Errorf("restart note printed %d times:\n%s", n, out.String())
 	}
 	if !strings.Contains(r.noMCP(), "no MCP servers configured") {
@@ -501,7 +501,7 @@ func TestProfileSwitchKeepsMCPSetup(t *testing.T) {
 func TestMalformedHookFileFailsStartup(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("QI_CONFIG_DIR", filepath.Join(home, ".config", "qi"))
+	t.Setenv("QI_CONFIG_DIR", filepath.Join(home, ".config", "qit"))
 	bad := filepath.Join(home, ".claude", "settings.json")
 	os.MkdirAll(filepath.Dir(bad), 0o700)
 	os.WriteFile(bad, []byte("{\"hooks\": {\"PreToolUse\": [}}"), 0o600)
@@ -511,7 +511,7 @@ func TestMalformedHookFileFailsStartup(t *testing.T) {
 	if err == nil || err.Error() != "hooks: ~/.claude/settings.json: invalid JSON at line 1; fix it or remove it from hook_files" {
 		t.Fatalf("startup with a malformed hook file: %v", err)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(home, ".local", "share", "qi")); len(entries) > 0 {
+	if entries, _ := os.ReadDir(filepath.Join(home, ".local", "share", "qit")); len(entries) > 0 {
 		t.Errorf("a failed start left files behind: %v", entries)
 	}
 	missing := filepath.Join(home, "missing.json")
@@ -622,7 +622,7 @@ func TestSubagentEnvNeedsAccessAndIsCleared(t *testing.T) {
 	}
 	cfg, parent, err := resolveConfig(options{configPath: path})
 	if err != nil || parent.sub || cfg.Model != "m" {
-		t.Errorf("top-level qi with stray values: %v %+v", err, parent)
+		t.Errorf("top-level qit with stray values: %v %+v", err, parent)
 	}
 	cleared("top level")
 }

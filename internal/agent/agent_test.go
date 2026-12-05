@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/llm/llmtest"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm/llmtest"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 type nopDisplay struct{}
@@ -571,7 +571,7 @@ func TestAccessorsDuringTurn(t *testing.T) {
 func TestSystemPromptReplacesBase(t *testing.T) {
 	t.Parallel()
 	sys := BuildSystemPrompt(t.TempDir(), "", "custom base", nil, nil)
-	if !strings.HasPrefix(sys.Text, "custom base\n\n<env>") || strings.Contains(sys.Text, "You are qi") || sys.Sections[0].Name != "base prompt (system_prompt_file)" {
+	if !strings.HasPrefix(sys.Text, "custom base\n\n<env>") || strings.Contains(sys.Text, "You are qit") || sys.Sections[0].Name != "base prompt (system_prompt_file)" {
 		t.Fatalf("got %q %+v", sys.Text, sys.Sections)
 	}
 }

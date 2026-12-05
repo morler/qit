@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/agent"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/mcp"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/tools"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/agent"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/mcp"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 const keysText = `Keys:
@@ -192,7 +192,7 @@ func (r *repl) showMCP() {
 
 func (r *repl) noMCP() string {
 	if len(r.agent.Config().MCP) > 0 {
-		return "qi started without MCP servers; restart to use the ones in this profile"
+		return "qit started without MCP servers; restart to use the ones in this profile"
 	}
 	return "no MCP servers configured (add \"mcp\" to " + r.configFile() + ")"
 }

@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
 )
 
 const Version = 1
@@ -360,7 +360,7 @@ func Repair(msgs []llm.Message) []llm.Message {
 		var missing []llm.Block
 		for _, c := range calls {
 			if !answered[c.ID] {
-				missing = append(missing, llm.Block{Type: llm.BlockToolResult, ToolUseID: c.ID, Text: "interrupted: qi stopped before this tool finished", IsError: true})
+				missing = append(missing, llm.Block{Type: llm.BlockToolResult, ToolUseID: c.ID, Text: "interrupted: qit stopped before this tool finished", IsError: true})
 			}
 		}
 		if len(missing) == 0 {

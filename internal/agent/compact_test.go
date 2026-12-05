@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/llm/llmtest"
-	"github.com/paul-nameless/qi/internal/session"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm/llmtest"
+	"github.com/paul-nameless/qit/internal/session"
 )
 
 func reply(m llm.Message) func(llm.Request) (llm.Message, error) {

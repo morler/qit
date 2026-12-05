@@ -34,12 +34,12 @@ func TestStreamSendsCustomHeaders(t *testing.T) {
 		}
 	})
 	defer srv.Close()
-	o := NewOpenAIOptions(srv.URL, "k", nil, map[string]string{"x-opencode-session": "qi-session", "x-tenant": "team-a"})
+	o := NewOpenAIOptions(srv.URL, "k", nil, map[string]string{"x-opencode-session": "qit-session", "x-tenant": "team-a"})
 	_, _, err := o.Stream(context.Background(), Request{Model: "m"}, func(Delta) { /* ignore deltas; only headers are under test */ })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "qi-session" {
+	if got != "qit-session" {
 		t.Errorf("x-opencode-session = %q", got)
 	}
 	if _, _, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) { /* ignore deltas; only headers are under test */ }); err != nil {

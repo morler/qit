@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 func (r *repl) resolve(profile string) (config.Config, error) {
@@ -34,7 +34,7 @@ func (r *repl) switchProfile(name string) error {
 	}
 	r.report(r.loadPrompt())
 	if r.runner != nil && !sameMCP(cfg.MCP, r.runner.MCP) {
-		r.display.Info("MCP servers unchanged; restart qi to apply the new profile's MCP setup")
+		r.display.Info("MCP servers unchanged; restart qit to apply the new profile's MCP setup")
 	}
 	if _, err := config.SetValue(r.opts.configPath, "", "default_profile", cfg.Profile); err != nil {
 		r.display.Error("couldn't save the default profile: " + err.Error())

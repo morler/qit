@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
+	"github.com/paul-nameless/qit/internal/config"
 )
 
 const projectExecRules = `(deny process-exec (literal "/usr/bin/osascript") (literal "/usr/bin/open") (literal "/bin/launchctl") (literal "/usr/bin/defaults") (literal "/usr/bin/security") (literal "/usr/bin/sudo") (literal "/usr/bin/shortcuts"))`

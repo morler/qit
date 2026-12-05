@@ -1,10 +1,10 @@
-module github.com/paul-nameless/qi/internal/jsvm/bench
+module github.com/paul-nameless/qit/internal/jsvm/bench
 
 go 1.27.4
 
 require (
 	github.com/dop251/goja v0.0.0-20261121162556-79d6ad37b976
-	github.com/paul-nameless/qi v0.0.0-00010101000000-000000000000
+	github.com/paul-nameless/qit v0.0.0-00010101000000-000000000000
 	modernc.org/quickjs v0.27.0
 )
 
@@ -25,4 +25,4 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace github.com/paul-nameless/qi => ../../..
+replace github.com/paul-nameless/qit => ../../..

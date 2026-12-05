@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/paul-nameless/qi/internal/config"
+	"github.com/paul-nameless/qit/internal/config"
 )
 
 type cliArgs struct {
@@ -31,7 +31,7 @@ func Main(args []string, version string) int {
 	c.opts.version = buildVersion(version)
 	switch {
 	case c.showVersion:
-		fmt.Println("qi", c.opts.version)
+		fmt.Println("qit", c.opts.version)
 		return 0
 	case c.show != "":
 		return exitCode(showSession(os.Stdout, c.show))
@@ -54,7 +54,7 @@ func exitCode(err error) int {
 	if err == nil {
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, "qi:", err)
+	fmt.Fprintln(os.Stderr, "qit:", err)
 	return 1
 }
 
@@ -72,7 +72,7 @@ func parseArgs(args []string, out io.Writer) (cliArgs, error) {
 	}
 	var err error
 	if c.opts.systemPromptFile, err = absPath(c.opts.systemPromptFile); err != nil {
-		fmt.Fprintln(out, "qi:", err)
+		fmt.Fprintln(out, "qit:", err)
 	}
 	return c, err
 }
@@ -91,7 +91,7 @@ func (f resumeFlag) Set(v string) error {
 }
 
 func newFlagSet(c *cliArgs, out io.Writer) *flag.FlagSet {
-	fs := flag.NewFlagSet("qi", flag.ContinueOnError)
+	fs := flag.NewFlagSet("qit", flag.ContinueOnError)
 	fs.SetOutput(out)
 	o := &c.opts
 	fs.StringVar(&o.query, "q", "", "run one `prompt` without the interactive UI and print the answer")
@@ -120,7 +120,7 @@ func newFlagSet(c *cliArgs, out io.Writer) *flag.FlagSet {
 
 func usage(fs *flag.FlagSet) {
 	out := fs.Output()
-	fmt.Fprintln(out, "Usage: qi [flags]\n       qi pick [-p prompt] [-d] [-f]   pick a line from stdin (qi pick -h)")
+	fmt.Fprintln(out, "Usage: qit [flags]\n       qit pick [-p prompt] [-d] [-f]   pick a line from stdin (qit pick -h)")
 	var rows [][2]string
 	width := 0
 	fs.VisitAll(func(f *flag.Flag) {

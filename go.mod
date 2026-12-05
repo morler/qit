@@ -1,4 +1,4 @@
-module github.com/paul-nameless/qi
+module github.com/paul-nameless/qit
 
 go 1.27.4
 

@@ -272,16 +272,16 @@ func TestXDGDirs(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	cases := []struct {
-		qi, xdgConfig, xdgData string
-		dir, data              string
+		qit, xdgConfig, xdgData string
+		dir, data               string
 	}{
-		{"", "", "", filepath.Join(home, ".config", "qi"), filepath.Join(home, ".local", "share", "qi")},
-		{"", "/x/conf", "/x/data", "/x/conf/qi", "/x/data/qi"},
-		{"", "relative", "relative", filepath.Join(home, ".config", "qi"), filepath.Join(home, ".local", "share", "qi")},
-		{"/q", "/x/conf", "/x/data", "/q", "/x/data/qi"},
+		{"", "", "", filepath.Join(home, ".config", "qit"), filepath.Join(home, ".local", "share", "qit")},
+		{"", "/x/conf", "/x/data", "/x/conf/qit", "/x/data/qit"},
+		{"", "relative", "relative", filepath.Join(home, ".config", "qit"), filepath.Join(home, ".local", "share", "qit")},
+		{"/q", "/x/conf", "/x/data", "/q", "/x/data/qit"},
 	}
 	for _, c := range cases {
-		t.Setenv("QI_CONFIG_DIR", c.qi)
+		t.Setenv("QI_CONFIG_DIR", c.qit)
 		t.Setenv("XDG_CONFIG_HOME", c.xdgConfig)
 		t.Setenv("XDG_DATA_HOME", c.xdgData)
 		if got := Dir(); got != c.dir {

@@ -11,14 +11,14 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 func pickMain(args []string, in io.Reader, out io.Writer) int {
 	defer ui.CleanupOnPanic()
-	fs := flag.NewFlagSet("qi pick", flag.ContinueOnError)
+	fs := flag.NewFlagSet("qit pick", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: qi pick [-p prompt] [-d] [-f] < lines\n\nPicks one line from stdin and prints it. A tab splits a line into a name and a\ndescription. Exit 1 when cancelled.")
+		fmt.Fprintln(fs.Output(), "usage: qit pick [-p prompt] [-d] [-f] < lines\n\nPicks one line from stdin and prints it. A tab splits a line into a name and a\ndescription. Exit 1 when cancelled.")
 		fs.PrintDefaults()
 	}
 	prompt := fs.String("p", "> ", "prompt")
@@ -40,12 +40,12 @@ func pickMain(args []string, in io.Reader, out io.Writer) int {
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "qi pick:", err)
+		fmt.Fprintln(os.Stderr, "qit pick:", err)
 		return 2
 	}
 	ed, done, err := ttyEditor(tty, tty)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "qi pick:", err)
+		fmt.Fprintln(os.Stderr, "qit pick:", err)
 		return 2
 	}
 	choice, ok := pickLine(ed, lines, *prompt, *desc, *files)

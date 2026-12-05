@@ -23,7 +23,7 @@ func Clean() {
 
 func Run(m *testing.M) int {
 	Clean()
-	dir, err := os.MkdirTemp("", "qi-test-")
+	dir, err := os.MkdirTemp("", "qit-test-")
 	if err != nil {
 		panic(err)
 	}

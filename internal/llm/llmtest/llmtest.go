@@ -6,7 +6,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/paul-nameless/qi/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm"
 )
 
 type Reply func(ctx context.Context, n int, req llm.Request) (llm.Message, error)

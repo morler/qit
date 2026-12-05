@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/proc"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/proc"
 )
 
 const (
@@ -108,7 +108,7 @@ func (c *client) readLoop(r io.Reader) {
 			continue
 		}
 		if m.ID != nil && m.Method != "" {
-			_ = c.send(rpcMsg{JSONRPC: "2.0", ID: m.ID, Error: &rpcError{Code: -32601, Message: "method not supported by qi"}})
+			_ = c.send(rpcMsg{JSONRPC: "2.0", ID: m.ID, Error: &rpcError{Code: -32601, Message: "method not supported by qit"}})
 			continue
 		}
 		if m.ID == nil {
@@ -179,7 +179,7 @@ func (c *client) initialize(ctx context.Context) error {
 	params := map[string]any{
 		"protocolVersion": protocolVersion,
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "qi", "version": "2"},
+		"clientInfo":      map[string]any{"name": "qit", "version": "2"},
 	}
 	if _, err := c.request(ctx, "initialize", params); err != nil {
 		return err
@@ -380,7 +380,7 @@ func (m *Manager) store(ctx context.Context, name string, c *client, err error) 
 	}
 	if m.closed {
 		go c.close()
-		return nil, fmt.Errorf("mcp server %s: qi is shutting down", name)
+		return nil, fmt.Errorf("mcp server %s: qit is shutting down", name)
 	}
 	m.clients[name] = c
 	return c, nil

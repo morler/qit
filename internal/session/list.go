@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm"
 )
 
 type Info struct {

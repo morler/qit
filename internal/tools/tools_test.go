@@ -15,9 +15,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/mcp"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/mcp"
 )
 
 func readOnlyMode() config.Mode { return config.ModeReadOnly }
@@ -348,21 +348,21 @@ func TestSpillFailureIsReported(t *testing.T) {
 }
 
 func TestReadServesEmbeddedFiles(t *testing.T) {
-	Embed("qi://test/hello.md", []byte("line one\nline two\n"))
-	t.Cleanup(func() { delete(embedded, "qi://test/hello.md") })
+	Embed("qit://test/hello.md", []byte("line one\nline two\n"))
+	t.Cleanup(func() { delete(embedded, "qit://test/hello.md") })
 	env := &Env{Cwd: t.TempDir()}
 	r := newFuncSet(Read())
 	res := r.Execute(context.Background(), env, []llm.Block{
-		{ID: "ok", Name: "read", Input: json.RawMessage(`{"file_path":"qi://test/hello.md","offset":2}`)},
-		{ID: "missing", Name: "read", Input: json.RawMessage(`{"file_path":"qi://test/nope.md"}`)},
+		{ID: "ok", Name: "read", Input: json.RawMessage(`{"file_path":"qit://test/hello.md","offset":2}`)},
+		{ID: "missing", Name: "read", Input: json.RawMessage(`{"file_path":"qit://test/nope.md"}`)},
 	}, nopUI{})
 	if res[0].IsError || !strings.Contains(res[0].Text, "line two") || strings.Contains(res[0].Text, "line one") {
 		t.Errorf("embedded read: %+v", res[0])
 	}
-	if !res[1].IsError || !strings.Contains(res[1].Text, "qi://test/hello.md") {
-		t.Errorf("an unknown qi:// path should list the built-in files: %+v", res[1])
+	if !res[1].IsError || !strings.Contains(res[1].Text, "qit://test/hello.md") {
+		t.Errorf("an unknown qit:// path should list the built-in files: %+v", res[1])
 	}
-	if l := Read().Label(env, json.RawMessage(`{"file_path":"qi://test/hello.md"}`)); l != "read qi://test/hello.md" {
+	if l := Read().Label(env, json.RawMessage(`{"file_path":"qit://test/hello.md"}`)); l != "read qit://test/hello.md" {
 		t.Errorf("label %q", l)
 	}
 }
@@ -372,7 +372,7 @@ func TestSpillGoesToTheSessionScratch(t *testing.T) {
 	scratch := t.TempDir()
 	env := &Env{Scratch: func() string { return scratch }}
 	path, err := env.Spill("big output")
-	if err != nil || !strings.HasPrefix(path, filepath.Join(scratch, ".qi-out")+string(filepath.Separator)) {
+	if err != nil || !strings.HasPrefix(path, filepath.Join(scratch, ".qit-out")+string(filepath.Separator)) {
 		t.Errorf("spill went to %q: %v", path, err)
 	}
 	if _, err := (&Env{}).Spill("x"); err == nil {
@@ -380,12 +380,12 @@ func TestSpillGoesToTheSessionScratch(t *testing.T) {
 	}
 	other := t.TempDir()
 	link := t.TempDir()
-	os.Symlink(other, filepath.Join(link, ".qi-out"))
+	os.Symlink(other, filepath.Join(link, ".qit-out"))
 	if _, err := (&Env{Scratch: func() string { return link }}).Spill("x"); err == nil {
 		t.Error("spill followed an out symlink")
 	}
 	open := t.TempDir()
-	os.Mkdir(filepath.Join(open, ".qi-out"), 0o755)
+	os.Mkdir(filepath.Join(open, ".qit-out"), 0o755)
 	if _, err := (&Env{Scratch: func() string { return open }}).Spill("x"); err == nil {
 		t.Error("spill used an out dir others can read")
 	}

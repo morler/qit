@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/paul-nameless/qi/internal/jsvm"
+	"github.com/paul-nameless/qit/internal/jsvm"
 )
 
 type CodeSpec struct {

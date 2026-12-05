@@ -17,7 +17,7 @@ func pidFile(path string) string {
 func lock(f *os.File, path, id string) error {
 	err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	if errors.Is(err, unix.EWOULDBLOCK) {
-		return fmt.Errorf("session %s is open in another qi%s", id, holder(path))
+		return fmt.Errorf("session %s is open in another qit%s", id, holder(path))
 	}
 	if err != nil {
 		return fmt.Errorf("lock session %s: %w", id, err)

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qi/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm"
 )
 
 func outsideDir(t *testing.T) string {
@@ -19,7 +19,7 @@ func outsideDir(t *testing.T) string {
 	if runtime.GOOS == "darwin" {
 		base = "/private/tmp"
 	}
-	dir, err := os.MkdirTemp(base, "qi-outside-")
+	dir, err := os.MkdirTemp(base, "qit-outside-")
 	if err != nil {
 		t.Fatal(err)
 	}

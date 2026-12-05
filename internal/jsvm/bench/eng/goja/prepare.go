@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/paul-nameless/qi/internal/jsvm/bench/harness"
+	"github.com/paul-nameless/qit/internal/jsvm/bench/harness"
 	"sort"
 	"strings"
 

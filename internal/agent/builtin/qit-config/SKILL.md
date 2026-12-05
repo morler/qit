@@ -1,19 +1,19 @@
 ---
-name: qi-config
-description: Read and change qi's own settings. Use when the user asks about qi's config: profiles, providers, models, effort, compaction, MCP servers, hooks, skills or the picker.
+name: qit-config
+description: Read and change qit's own settings. Use when the user asks about qit's config: profiles, providers, models, effort, compaction, MCP servers, hooks, skills or the picker.
 ---
 
-# qi config
+# qit config
 
-qi is the agent you are running in. Its settings are JSON files.
+qit is the agent you are running in. Its settings are JSON files.
 
 ## Files
 
-- `~/.config/qi/config.json`: the main config. The directory is `$QI_CONFIG_DIR` when set, else `$XDG_CONFIG_HOME/qi` when `XDG_CONFIG_HOME` is set; `~/.config/qi` below means that directory. `qi -config path.json` uses another file. Sessions live in `$QI_SESSION_DIR`, else `$XDG_DATA_HOME/qi/sessions`, else `~/.local/share/qi/sessions`.
+- `~/.config/qit/config.json`: the main config. The directory is `$QI_CONFIG_DIR` when set, else `$XDG_CONFIG_HOME/qit` when `XDG_CONFIG_HOME` is set; `~/.config/qit` below means that directory. `qit -config path.json` uses another file. Sessions live in `$QI_SESSION_DIR`, else `$XDG_DATA_HOME/qit/sessions`, else `~/.local/share/qit/sessions`.
 - Profiles live under `profiles` in the config (selected with `-p name`, `default_profile` or `/profile name`).
 - `system_prompt_file` (top level or in a profile; relative to the config directory) replaces the built-in base prompt; instruction files, skills and the environment block are still added.
-- Related files that are not JSON config: hooks in `~/.config/qi/settings.json` (Claude Code settings format), skills in `~/.config/qi/skills/<name>/SKILL.md`, commands in `~/.config/qi/commands/*.md`.
-- `qi://skills/qi-config/schema.json` is the JSON Schema (draft 2020-12) for every key: types, allowed values, defaults and what each key does. Read it before adding a key you are not sure about.
+- Related files that are not JSON config: hooks in `~/.config/qit/settings.json` (Claude Code settings format), skills in `~/.config/qit/skills/<name>/SKILL.md`, commands in `~/.config/qit/commands/*.md`.
+- `qit://skills/qit-config/schema.json` is the JSON Schema (draft 2020-12) for every key: types, allowed values, defaults and what each key does. Read it before adding a key you are not sure about.
 
 ## Format
 
@@ -31,16 +31,16 @@ qi is the agent you are running in. Its settings are JSON files.
 
 ## Subagents
 
-`subagent_profiles` lists the profiles the agent may run as subagents, by name; each must exist in `profiles`, and the current profile may be listed. A subagent runs `qi -p <name>`: from that profile it takes only the model side (model, provider, effort, limits, `system_prompt_file`, `instruction_files`, `skill_dirs`); from the parent it always takes the mode, `project_writable` and `read_only_allow` as they are when the subagent starts, and the MCP servers and hook files the parent loaded at its start, so a listed profile never widens access. If the project's hooks changed since the parent trusted them, subagents fail until qi is restarted. Listed profiles are validated at startup like the active one. Give each listed profile a `use_for` saying when to pick it; the menu shows it with the profile's model and effort. Without `subagent_profiles`, subagents run the current profile (`current`). `Agent`/`Task` hooks see `tool_input.profile` instead of the old `model`. The old `subagent_models` key is gone: move each entry into a profile with its model, provider and `use_for`, then list the profile's name in `subagent_profiles`.
+`subagent_profiles` lists the profiles the agent may run as subagents, by name; each must exist in `profiles`, and the current profile may be listed. A subagent runs `qit -p <name>`: from that profile it takes only the model side (model, provider, effort, limits, `system_prompt_file`, `instruction_files`, `skill_dirs`); from the parent it always takes the mode, `project_writable` and `read_only_allow` as they are when the subagent starts, and the MCP servers and hook files the parent loaded at its start, so a listed profile never widens access. If the project's hooks changed since the parent trusted them, subagents fail until qit is restarted. Listed profiles are validated at startup like the active one. Give each listed profile a `use_for` saying when to pick it; the menu shows it with the profile's model and effort. Without `subagent_profiles`, subagents run the current profile (`current`). `Agent`/`Task` hooks see `tool_input.profile` instead of the old `model`. The old `subagent_models` key is gone: move each entry into a profile with its model, provider and `use_for`, then list the profile's name in `subagent_profiles`.
 
 ## Check your change
 
-Run `qi -check-config` (add `-config path.json` when relevant). It loads the config and every profile without calling any API, checks allowed values, and prints the file and key of the first problem.
+Run `qit -check-config` (add `-config path.json` when relevant). It loads the config and every profile without calling any API, checks allowed values, and prints the file and key of the first problem.
 
 When a change takes effect in a running session:
 - Most keys, including `system_prompt_file`, `skill_dirs`, `instruction_files` and `builtin_skills`: after `/profile <name>`, which re-reads the file and rebuilds the system prompt.
 - Edits inside the system prompt file, skills, commands or CLAUDE.md files: `/reload`.
-- `mcp`, `hook_files`: only after restarting qi.
+- `mcp`, `hook_files`: only after restarting qit.
 - `mode` (`yolo`, `project`, `read-only`; globally or per profile) and `read_only`: at start, and on `/profile` to a profile that sets one; shift+tab switches the mode in a running session.
 - `run_code`, `show_reasoning` and `terminal_images`: the user can also switch them with `/config`, which saves the change to the file (into the active profile when the profile sets the key).
 

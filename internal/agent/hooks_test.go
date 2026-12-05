@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/mcp"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/mcp"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 func loadHooks(projectDir string, files []string) (*Hooks, error) {
@@ -417,12 +417,12 @@ func TestHookPayloadReadsSessionLive(t *testing.T) {
 func TestHooksSeeHeadless(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	h := writeHooks(t, `{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"echo \"qi=$QI headless=${QI_HEADLESS:-}\""}]}]}`)
-	if _, _, extra := h.UserPromptSubmit(ctx, "hi"); extra != "qi=1 headless=" {
+	h := writeHooks(t, `{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"echo \"qit=$QI headless=${QI_HEADLESS:-}\""}]}]}`)
+	if _, _, extra := h.UserPromptSubmit(ctx, "hi"); extra != "qit=1 headless=" {
 		t.Errorf("interactive: %q", extra)
 	}
 	h.Headless = true
-	if _, _, extra := h.UserPromptSubmit(ctx, "hi"); extra != "qi=1 headless=1" {
+	if _, _, extra := h.UserPromptSubmit(ctx, "hi"); extra != "qit=1 headless=1" {
 		t.Errorf("headless: %q", extra)
 	}
 }

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-const EmbeddedPrefix = "qi://"
+const EmbeddedPrefix = "qit://"
 
 var embedded = map[string][]byte{}
 
@@ -22,7 +22,7 @@ func builtinWrite(path string) (Result, bool) {
 	if !strings.HasPrefix(path, EmbeddedPrefix) {
 		return Result{}, false
 	}
-	return deniedResult("%s is built into qi and read-only", path), true
+	return deniedResult("%s is built into qit and read-only", path), true
 }
 
 func readEmbedded(path string, offset, limit int, crop []int) (Result, bool) {
@@ -40,5 +40,5 @@ func readEmbedded(path string, offset, limit int, crop []int) (Result, bool) {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	return errResult("%s is not one of qi's built-in files: %s", path, strings.Join(names, ", ")), true
+	return errResult("%s is not one of qit's built-in files: %s", path, strings.Join(names, ", ")), true
 }

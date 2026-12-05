@@ -4,10 +4,10 @@ version: "3"
 
 tasks:
   default:
-    - go build -o qi . && ./qi {{.CLI_ARGS}}
+    - go build -o qit . && ./qit {{.CLI_ARGS}}
 
   build:
-    - go build -o qi .
+    - go build -o qit .
 
   test:
     desc: Run every test uncached; fails when the suite takes 5s or more on this machine

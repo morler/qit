@@ -15,7 +15,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/paul-nameless/qi/internal/imgutil"
+	"github.com/paul-nameless/qit/internal/imgutil"
 )
 
 const (

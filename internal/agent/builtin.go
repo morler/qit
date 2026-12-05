@@ -4,16 +4,16 @@ import (
 	_ "embed"
 	"strings"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
-//go:embed builtin/qi-config/SKILL.md
+//go:embed builtin/qit-config/SKILL.md
 var configSkill []byte
 
 const (
-	configSkillPath  = tools.EmbeddedPrefix + "skills/qi-config/SKILL.md"
-	configSchemaPath = tools.EmbeddedPrefix + "skills/qi-config/schema.json"
+	configSkillPath  = tools.EmbeddedPrefix + "skills/qit-config/SKILL.md"
+	configSchemaPath = tools.EmbeddedPrefix + "skills/qit-config/schema.json"
 )
 
 func init() {

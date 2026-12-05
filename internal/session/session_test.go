@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm"
 )
 
 func call(id string) llm.Message {
@@ -174,7 +174,7 @@ func TestSessionDirFollowsXDGDataHome(t *testing.T) {
 	data := t.TempDir()
 	t.Setenv("QI_SESSION_DIR", "")
 	t.Setenv("XDG_DATA_HOME", data)
-	if got := Dir("/p"); got != filepath.Join(data, "qi", "sessions", "-p") {
+	if got := Dir("/p"); got != filepath.Join(data, "qit", "sessions", "-p") {
 		t.Errorf("dir %q", got)
 	}
 	t.Setenv("QI_SESSION_DIR", "/s")
@@ -223,7 +223,7 @@ func TestSessionLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err = Open(s.Path)
-	want := fmt.Sprintf("session %s is open in another qi (pid %d)", s.ID, os.Getpid())
+	want := fmt.Sprintf("session %s is open in another qit (pid %d)", s.ID, os.Getpid())
 	if err == nil || err.Error() != want {
 		t.Fatalf("second open: %v, want %q", err, want)
 	}

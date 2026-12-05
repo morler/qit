@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/strutil"
+	"github.com/paul-nameless/qit/internal/strutil"
 )
 
 var httpClient = &http.Client{Transport: &http.Transport{

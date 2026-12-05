@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paul-nameless/qi/internal/config"
+	"github.com/paul-nameless/qit/internal/config"
 )
 
 type AskFunc func(dir, header string, lines []string) bool
@@ -191,7 +191,7 @@ func describeChange(prev trustEntry, found bool, set hookSet) (string, []string)
 		if !found {
 			return "This project defines hooks that run shell commands:", lines
 		}
-		return "qi now remembers which hooks you trusted; confirm this project's hooks once more:", lines
+		return "qit now remembers which hooks you trusted; confirm this project's hooks once more:", lines
 	}
 	current := map[string]bool{}
 	for _, e := range set.entries {

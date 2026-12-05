@@ -19,11 +19,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/proc"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/tools"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/proc"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 type hookCmd struct {
@@ -444,7 +444,7 @@ func (h *Hooks) PreToolUse(ctx context.Context, call tools.HookCall) (bool, stri
 		case "deny":
 			return true, h.capText(str(j, "hookSpecificOutput", "permissionDecisionReason")), nil
 		case "ask":
-			return true, h.capText("a hook asked for confirmation, which qi cannot prompt for: " + str(j, "hookSpecificOutput", "permissionDecisionReason")), nil
+			return true, h.capText("a hook asked for confirmation, which qit cannot prompt for: " + str(j, "hookSpecificOutput", "permissionDecisionReason")), nil
 		}
 		if str(j, "decision") == "block" {
 			return true, h.capText(str(j, "reason")), nil

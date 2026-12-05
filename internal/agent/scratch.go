@@ -7,11 +7,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 func ScratchDir(sessionID string) string {
-	return filepath.Join(os.TempDir(), fmt.Sprintf("qi-%d", os.Getuid()), sessionID)
+	return filepath.Join(os.TempDir(), fmt.Sprintf("qit-%d", os.Getuid()), sessionID)
 }
 
 func ensureScratch(dir string) string {

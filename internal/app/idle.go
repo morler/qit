@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 func (r *repl) armIdle() {

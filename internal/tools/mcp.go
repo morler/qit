@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/mcp"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/mcp"
 )
 
 type toolSearchArgs struct {

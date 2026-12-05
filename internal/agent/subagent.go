@@ -14,19 +14,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/proc"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/strutil"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/proc"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/strutil"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 const (
 	subagentGrace    = 5 * time.Second
 	ParentSessionEnv = "QI_PARENT_SESSION"
 	SubagentEnv      = "QI_SUBAGENT"
-	fatalPrefix      = "qi: "
+	fatalPrefix      = "qit: "
 	maxCause         = 500
 	maxFatalBytes    = 4 << 10
 )

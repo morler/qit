@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/agent"
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/mcp"
-	"github.com/paul-nameless/qi/internal/proc"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/tools"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/agent"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/mcp"
+	"github.com/paul-nameless/qit/internal/proc"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 type options struct {
@@ -244,7 +244,7 @@ func readParentEnv() (parentEnv, error) {
 		return p, err
 	}
 	if !ok {
-		return p, fmt.Errorf("%s is set but %s is missing: started by an older qi or not by qi; restart qi", agent.SubagentEnv, config.AccessEnv)
+		return p, fmt.Errorf("%s is set but %s is missing: started by an older qit or not by qit; restart qit", agent.SubagentEnv, config.AccessEnv)
 	}
 	p.access = access
 	return p, nil
@@ -271,7 +271,7 @@ func resolveConfig(o options) (config.Config, parentEnv, error) {
 	return cfg, parent, nil
 }
 
-const changedHooksError = "project hooks in %s are not trusted for this session (changed or added since it started, or the trust could not be saved); restart qi to review them"
+const changedHooksError = "project hooks in %s are not trusted for this session (changed or added since it started, or the trust could not be saved); restart qit to review them"
 
 func loadHooks(roots, configured []string, headless, isSub bool, display *ui.Printer) (*agent.Hooks, bool, error) {
 	parsed, err := agent.ParseHookFiles(agent.ExpandPaths(roots, configured))
@@ -286,7 +286,7 @@ func loadHooks(roots, configured []string, headless, isSub bool, display *ui.Pri
 	case skipped && isSub:
 		return nil, true, fmt.Errorf(changedHooksError, roots[0])
 	case skipped && headless:
-		display.Info("skipping untrusted or changed project hooks in " + roots[0] + " (start qi interactively there to review them)")
+		display.Info("skipping untrusted or changed project hooks in " + roots[0] + " (start qit interactively there to review them)")
 	}
 	h := agent.NewHooks(roots[0], files)
 	h.Info = display.Info

@@ -16,10 +16,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/jsvm"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/strutil"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/jsvm"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/strutil"
 )
 
 type Result struct {
@@ -358,7 +358,7 @@ func (e *Env) outDir() (string, error) {
 	if s == "" {
 		return "", fmt.Errorf("no private scratch dir under %s", os.TempDir())
 	}
-	dir := filepath.Join(s, ".qi-out")
+	dir := filepath.Join(s, ".qit-out")
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return "", err
 	}

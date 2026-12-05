@@ -9,13 +9,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/agent"
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/mcp"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/tools"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/agent"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/mcp"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 type repl struct {
@@ -77,7 +77,7 @@ func broadProject(cwd string) bool {
 const (
 	noSandboxNote        = "no usable OS sandbox (bubblewrap missing, or user namespaces blocked): read-only relies on the command allowlist only"
 	noNetworkNote        = "the OS sandbox can't isolate the network here (bwrap --unshare-net failed): read-only commands can still reach it"
-	noProjectSandboxNote = "no usable OS sandbox (bubblewrap missing, user namespaces blocked, or qi already sandboxed): project mode refuses bash, write and edit stay limited to the project"
+	noProjectSandboxNote = "no usable OS sandbox (bubblewrap missing, user namespaces blocked, or qit already sandboxed): project mode refuses bash, write and edit stay limited to the project"
 )
 
 func warnNoSandbox(display notifier, m config.Mode) {
@@ -235,7 +235,7 @@ func bannerVersion(v string) string {
 }
 
 func (r *repl) bannerLine() string {
-	return r.display.Color(ui.Bold, "qi") + r.display.Color(ui.Dim, fmt.Sprintf(" %s · %s · %s · %s · %s", bannerVersion(r.opts.version), r.agent.Model(), effortName(r.agent.Config().ReasoningEffort), r.modeName(), r.agent.ContextUsage()))
+	return r.display.Color(ui.Bold, "qit") + r.display.Color(ui.Dim, fmt.Sprintf(" %s · %s · %s · %s · %s", bannerVersion(r.opts.version), r.agent.Model(), effortName(r.agent.Config().ReasoningEffort), r.modeName(), r.agent.ContextUsage()))
 }
 
 func (r *repl) resumeHint() {
@@ -243,7 +243,7 @@ func (r *repl) resumeHint() {
 	if s == nil || len(r.agent.Messages()) == 0 {
 		return
 	}
-	fmt.Println(r.display.Color(ui.Dim, "qi -r "+s.ID))
+	fmt.Println(r.display.Color(ui.Dim, "qit -r "+s.ID))
 }
 
 func (r *repl) status() string {

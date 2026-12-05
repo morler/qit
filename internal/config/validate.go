@@ -65,7 +65,7 @@ func checkProviderHeaders(headers map[string]string) error {
 			return fmt.Errorf("key %q: %q is not a valid header name", key, name)
 		}
 		if slices.Contains(reservedHeaders, strings.ToLower(name)) {
-			return fmt.Errorf("key %q: %q is managed by qi; set api_key instead of Authorization", key, name)
+			return fmt.Errorf("key %q: %q is managed by qit; set api_key instead of Authorization", key, name)
 		}
 		if value := headers[name]; strings.ContainsAny(value, "\r\n") {
 			return fmt.Errorf("key %q: value must not contain CR or LF", key)

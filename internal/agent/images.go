@@ -3,7 +3,7 @@ package agent
 import (
 	"fmt"
 
-	"github.com/paul-nameless/qi/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm"
 )
 
 const (

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 func isolateHome(t *testing.T) string {
@@ -28,17 +28,17 @@ func TestBuiltinSkillInStaticPrompt(t *testing.T) {
 	projA, projB := t.TempDir(), t.TempDir()
 	skills, a := LoadPrompt(projA, cfg, "")
 	_, b := LoadPrompt(projB, cfg, "")
-	if len(skills) != 1 || skills[0].Name != "qi-config" || !skills[0].Builtin {
+	if len(skills) != 1 || skills[0].Name != "qit-config" || !skills[0].Builtin {
 		t.Fatalf("skills %+v", skills)
 	}
 	static := a.Text[:a.Static]
-	if !strings.Contains(static, "- [qi-config]("+skills[0].Path+") - Read and change qi's own settings") || !strings.Contains(static, skills[0].Path) {
+	if !strings.Contains(static, "- [qit-config]("+skills[0].Path+") - Read and change qit's own settings") || !strings.Contains(static, skills[0].Path) {
 		t.Errorf("built-in skill missing from the static part: %q", static)
 	}
 	if static != b.Text[:b.Static] || strings.Contains(static, projA) {
 		t.Error("static part depends on the directory")
 	}
-	if skills[0].Path != "qi://skills/qi-config/SKILL.md" {
+	if skills[0].Path != "qit://skills/qit-config/SKILL.md" {
 		t.Errorf("built-in skill path %q", skills[0].Path)
 	}
 	for path, want := range map[string][]byte{configSkillPath: configSkill, configSchemaPath: config.Schema} {
@@ -53,12 +53,12 @@ func TestBuiltinSkillInStaticPrompt(t *testing.T) {
 	}
 	env := &tools.Env{Cwd: t.TempDir()}
 	run := tools.Run(tools.Read(), tools.Write())
-	res := run.Execute(context.Background(), env, []llm.Block{{ID: "r", Name: "run", Input: json.RawMessage(`{"code":"const s = await read('qi://skills/qi-config/SKILL.md'); const j = JSON.parse(await read('qi://skills/qi-config/schema.json')); let w = ''; try { await write('qi://skills/qi-config/SKILL.md', 'x') } catch (e) { w = e.message } return [s.includes('qi-config'), typeof j.properties, w].join('|')"}`)}}, nopDisplay{})
+	res := run.Execute(context.Background(), env, []llm.Block{{ID: "r", Name: "run", Input: json.RawMessage(`{"code":"const s = await read('qit://skills/qit-config/SKILL.md'); const j = JSON.parse(await read('qit://skills/qit-config/schema.json')); let w = ''; try { await write('qit://skills/qit-config/SKILL.md', 'x') } catch (e) { w = e.message } return [s.includes('qit-config'), typeof j.properties, w].join('|')"}`)}}, nopDisplay{})
 	if len(res) != 1 || !strings.Contains(res[0].Text, "true|object|") || !strings.Contains(res[0].Text, "read-only") {
 		t.Errorf("reading the real built-in paths: %+v", res)
 	}
 	meta, body := ParseFrontmatter(string(configSkill))
-	if meta.Name != "qi-config" || !strings.Contains(body, "schema.json") || !strings.Contains(body, "builtin_skills") {
+	if meta.Name != "qit-config" || !strings.Contains(body, "schema.json") || !strings.Contains(body, "builtin_skills") {
 		t.Errorf("skill file: %+v", meta)
 	}
 }
@@ -67,18 +67,18 @@ func TestBuiltinSkillsCanBeDisabled(t *testing.T) {
 	isolateHome(t)
 	off := false
 	skills, sys := LoadPrompt(t.TempDir(), config.Config{BuiltinSkills: &off}, "")
-	if len(skills) != 0 || strings.Contains(sys.Text, "qi-config") {
+	if len(skills) != 0 || strings.Contains(sys.Text, "qit-config") {
 		t.Errorf("disabled built-in skill still listed: %+v", skills)
 	}
 }
 
 func TestUserSkillOverridesBuiltin(t *testing.T) {
 	home := isolateHome(t)
-	own := filepath.Join(home, "skills", "qi-config", "SKILL.md")
+	own := filepath.Join(home, "skills", "qit-config", "SKILL.md")
 	os.MkdirAll(filepath.Dir(own), 0o755)
-	os.WriteFile(own, []byte("---\nname: qi-config\ndescription: mine\n---\n"), 0o600)
+	os.WriteFile(own, []byte("---\nname: qit-config\ndescription: mine\n---\n"), 0o600)
 	skills, sys := LoadPrompt(t.TempDir(), config.Config{SkillDirs: []string{filepath.Join(home, "skills")}}, "")
-	if len(skills) != 1 || skills[0].Path != own || !strings.Contains(sys.Text, "- [qi-config]("+own+") - mine") {
+	if len(skills) != 1 || skills[0].Path != own || !strings.Contains(sys.Text, "- [qit-config]("+own+") - mine") {
 		t.Errorf("user skill should win: %+v", skills)
 	}
 }
@@ -87,14 +87,14 @@ func TestBuiltinSkillStaysGlobalInsideHome(t *testing.T) {
 	home := isolateHome(t)
 	os.MkdirAll(filepath.Join(home, ".git"), 0o755)
 	skills, sys := LoadPrompt(home, config.Config{}, "")
-	if len(skills) != 1 || !strings.Contains(sys.Text[:sys.Static], "- [qi-config](") {
+	if len(skills) != 1 || !strings.Contains(sys.Text[:sys.Static], "- [qit-config](") {
 		t.Errorf("built-in skill moved out of the static part when cwd contains the cache dir")
 	}
 }
 
 func TestScratchDirNamedAndCreated(t *testing.T) {
 	t.Parallel()
-	scratch := filepath.Join(t.TempDir(), "qi-1", "S1")
+	scratch := filepath.Join(t.TempDir(), "qit-1", "S1")
 	if err := os.Mkdir(filepath.Dir(scratch), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestScratchDirNamedAndCreated(t *testing.T) {
 	if !strings.HasSuffix(sys.Text, "</env>\n") || sys.Session < sys.Static || !strings.HasPrefix(sys.Text[sys.Session:], "\n\n<env>") {
 		t.Errorf("env is not the session tail: static %d session %d", sys.Static, sys.Session)
 	}
-	link := filepath.Join(t.TempDir(), "qi-1")
+	link := filepath.Join(t.TempDir(), "qit-1")
 	if err := os.Symlink(filepath.Dir(scratch), link); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestNoToolsPromptHasNoSkillsOrScratch(t *testing.T) {
 	cfg := config.Config{SkillDirs: []string{".claude/skills"}, InstructionFile: []string{"AGENTS.md"}, NoTools: true}
 	scratch := filepath.Join(t.TempDir(), "s", "x")
 	skills, p := LoadPrompt(proj, cfg, scratch)
-	if len(skills) != 0 || strings.Contains(p.Text, "qi-config") || strings.Contains(p.Text, "tidy") || strings.Contains(p.Text, "Scratch directory") {
+	if len(skills) != 0 || strings.Contains(p.Text, "qit-config") || strings.Contains(p.Text, "tidy") || strings.Contains(p.Text, "Scratch directory") {
 		t.Errorf("skills or scratch in a no-tools prompt: %d %q", len(skills), p.Text)
 	}
 	if p.Text != noToolsPrompt || p.Static != len(p.Text) || p.Session != len(p.Text) {

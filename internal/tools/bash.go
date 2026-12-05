@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/jsvm"
-	"github.com/paul-nameless/qi/internal/proc"
+	"github.com/paul-nameless/qit/internal/jsvm"
+	"github.com/paul-nameless/qit/internal/proc"
 )
 
 type bashArgs struct {
@@ -37,7 +37,7 @@ func Bash() *Function {
 			Params:   []string{"command"},
 			Required: 1,
 			Options:  []string{"timeout", "background"},
-			Doc:      fmt.Sprintf("bash(command, {timeout, background}) → {output, exit_code, timed_out, truncated} — stdin is empty, output is stdout+stderr combined; never throws on a non-zero exit. output keeps the first and last %d KB; truncated is true when the middle was dropped (redirect to a file for more). timeout in seconds: max %d, default the user's bash_timeout (%d unless changed). {background: true} starts a job (long builds and test runs, servers, watchers) and returns at once with a string naming the job id and its output file; its timeout defaults to %d (max %d), so give servers a timeout long enough for the work. When it exits or times out you get a message with its status and output tail (an exit after you answered starts a new turn), so don't poll or sleep for it. Stop a job you no longer need with jobs({kill: N}); a headless run (qi -q, subagents) waits for running jobs before it ends.", keepBytes>>10, maxBashTimeout, defaultBashTimeout, defaultJobTimeout, maxJobTimeout),
+			Doc:      fmt.Sprintf("bash(command, {timeout, background}) → {output, exit_code, timed_out, truncated} — stdin is empty, output is stdout+stderr combined; never throws on a non-zero exit. output keeps the first and last %d KB; truncated is true when the middle was dropped (redirect to a file for more). timeout in seconds: max %d, default the user's bash_timeout (%d unless changed). {background: true} starts a job (long builds and test runs, servers, watchers) and returns at once with a string naming the job id and its output file; its timeout defaults to %d (max %d), so give servers a timeout long enough for the work. When it exits or times out you get a message with its status and output tail (an exit after you answered starts a new turn), so don't poll or sleep for it. Stop a job you no longer need with jobs({kill: N}); a headless run (qit -q, subagents) waits for running jobs before it ends.", keepBytes>>10, maxBashTimeout, defaultBashTimeout, defaultJobTimeout, maxJobTimeout),
 		},
 	}
 }
@@ -137,7 +137,7 @@ var sandbox = sync.OnceValue(findSandbox)
 func findSandbox() sandboxSpec {
 	if runtime.GOOS == "darwin" {
 		path, _ := exec.LookPath("sandbox-exec")
-		if path == "" || probe(path, "-p", `(version 1)(allow default)(deny file-write* (subpath "/qi-sandbox-probe"))`, "true") != nil {
+		if path == "" || probe(path, "-p", `(version 1)(allow default)(deny file-write* (subpath "/qit-sandbox-probe"))`, "true") != nil {
 			return sandboxSpec{}
 		}
 		return sandboxSpec{path, true}
@@ -228,7 +228,7 @@ func SandboxIsolatesNetwork() bool {
 func readOnlyEnv() []string {
 	return []string{
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.fsmonitor", "GIT_CONFIG_VALUE_0=",
-		"GOCACHE=" + filepath.Join(os.TempDir(), "qi-readonly-gocache"), "GOFLAGS=-mod=readonly", "GOPROXY=off",
+		"GOCACHE=" + filepath.Join(os.TempDir(), "qit-readonly-gocache"), "GOFLAGS=-mod=readonly", "GOPROXY=off",
 	}
 }
 

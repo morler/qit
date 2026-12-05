@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "qi config",
-  "description": "qi settings: ~/.config/qi/config.json (or -config path.json). A profile has the same keys as the top level; every key it sets replaces the top-level value as a whole (objects and arrays included), except mcp, which is merged by server name.",
+  "title": "qit config",
+  "description": "qit settings: ~/.config/qit/config.json (or -config path.json). A profile has the same keys as the top level; every key it sets replaces the top-level value as a whole (objects and arrays included), except mcp, which is merged by server name.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "$schema": {
-      "description": "Optional URL or path of this schema, for editors. qi ignores it.",
+      "description": "Optional URL or path of this schema, for editors. qit ignores it.",
       "type": "string"
     },
     "model": {
@@ -35,7 +35,7 @@
       "type": "string"
     },
     "headers": {
-      "description": "Extra HTTP headers sent on every request to the selected provider (top level or in a profile). Values may contain the {session_id} placeholder, replaced with a stable per-run identifier: OpenCode Go answers 400 MissingSessionID without x-opencode-session. Authorization, Content-Type, Content-Length and Host are managed by qi and rejected.",
+      "description": "Extra HTTP headers sent on every request to the selected provider (top level or in a profile). Values may contain the {session_id} placeholder, replaced with a stable per-run identifier: OpenCode Go answers 400 MissingSessionID without x-opencode-session. Authorization, Content-Type, Content-Length and Host are managed by qit and rejected.",
       "type": "object",
       "additionalProperties": { "type": "string" }
     },
@@ -112,7 +112,7 @@
       "minimum": 1
     },
     "system_prompt_file": {
-      "description": "File whose text replaces qi's built-in base prompt; instruction files, skills and the environment block are still added. A relative path is relative to the config file's directory. -system-prompt-file overrides it for one run; -no-tools ignores it and sends only its own prompt or the -system-prompt-file text.",
+      "description": "File whose text replaces qit's built-in base prompt; instruction files, skills and the environment block are still added. A relative path is relative to the config file's directory. -system-prompt-file overrides it for one run; -no-tools ignores it and sends only its own prompt or the -system-prompt-file text.",
       "type": "string"
     },
     "subagent_profiles": {
@@ -130,22 +130,22 @@
       "items": { "type": "string" }
     },
     "skill_dirs": {
-      "description": "Directories searched for */SKILL.md. Relative paths are looked up in the git root and the working directory. Default: [\"~/.claude/skills\", \".claude/skills\", \"~/.config/qi/skills\"].",
+      "description": "Directories searched for */SKILL.md. Relative paths are looked up in the git root and the working directory. Default: [\"~/.claude/skills\", \".claude/skills\", \"~/.config/qit/skills\"].",
       "type": "array",
       "items": { "type": "string" }
     },
     "hook_files": {
-      "description": "Claude Code settings files whose hooks run. Project files run only after the project is trusted. Default: [\"~/.claude/settings.json\", \".claude/settings.json\", \".claude/settings.local.json\", \"~/.config/qi/settings.json\"]. Subagents use the hook files the agent started with, not their profile's.",
+      "description": "Claude Code settings files whose hooks run. Project files run only after the project is trusted. Default: [\"~/.claude/settings.json\", \".claude/settings.json\", \".claude/settings.local.json\", \"~/.config/qit/settings.json\"]. Subagents use the hook files the agent started with, not their profile's.",
       "type": "array",
       "items": { "type": "string" }
     },
     "mcp": {
-      "description": "MCP servers over stdio, by name. They start on first use; the agent finds their tools with tool_search() and calls them with mcp(). Top-level servers are global: every profile gets them. Unlike other keys, a profile's mcp is merged by server name: a new name adds a server for that profile, an existing name replaces that server's whole entry, and null (only in a profile) removes a global server. \"mcp\": null in a profile removes all servers. A replacing entry inherits nothing from the global one. MCP servers come from the profile qi started with; /profile doesn't change them, restart instead. /mcp shows the servers in use.",
+      "description": "MCP servers over stdio, by name. They start on first use; the agent finds their tools with tool_search() and calls them with mcp(). Top-level servers are global: every profile gets them. Unlike other keys, a profile's mcp is merged by server name: a new name adds a server for that profile, an existing name replaces that server's whole entry, and null (only in a profile) removes a global server. \"mcp\": null in a profile removes all servers. A replacing entry inherits nothing from the global one. MCP servers come from the profile qit started with; /profile doesn't change them, restart instead. /mcp shows the servers in use.",
       "type": ["object", "null"],
       "additionalProperties": { "anyOf": [{ "$ref": "#/$defs/mcp_server" }, { "type": "null" }] }
     },
     "picker": {
-      "description": "Picker for every menu. \"builtin\" is qi's own fuzzy picker (also `qi pick`). Otherwise a shell command that reads tab-separated items on stdin and prints the chosen line; {prompt} is replaced with the quoted prompt. Default: builtin.",
+      "description": "Picker for every menu. \"builtin\" is qit's own fuzzy picker (also `qit pick`). Otherwise a shell command that reads tab-separated items on stdin and prints the chosen line; {prompt} is replaced with the quoted prompt. Default: builtin.",
       "type": "string"
     },
     "notify_cmd": {
@@ -173,7 +173,7 @@
       "type": "string"
     },
     "builtin_skills": {
-      "description": "List qi's built-in skills (qi-config, for reading and changing these settings) in the system prompt. Default: true.",
+      "description": "List qit's built-in skills (qit-config, for reading and changing these settings) in the system prompt. Default: true.",
       "type": "boolean"
     },
     "providers": {
@@ -240,7 +240,7 @@
           "type": "boolean"
         },
         "headers": {
-          "description": "Extra HTTP headers sent on every request to this provider. Values may contain the {session_id} placeholder, replaced with a stable per-run identifier: OpenCode Go answers 400 MissingSessionID without x-opencode-session. Authorization, Content-Type, Content-Length and Host are managed by qi and rejected.",
+          "description": "Extra HTTP headers sent on every request to this provider. Values may contain the {session_id} placeholder, replaced with a stable per-run identifier: OpenCode Go answers 400 MissingSessionID without x-opencode-session. Authorization, Content-Type, Content-Length and Host are managed by qit and rejected.",
           "type": "object",
           "additionalProperties": { "type": "string" }
         }

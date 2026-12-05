@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qi/internal/config"
+	"github.com/paul-nameless/qit/internal/config"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -34,7 +34,7 @@ func TestUsageListsSingleDashFlags(t *testing.T) {
 		t.Fatalf("-h: %v", err)
 	}
 	help := out.String()
-	if !strings.HasPrefix(help, "Usage: qi [flags]\n") {
+	if !strings.HasPrefix(help, "Usage: qit [flags]\n") {
 		t.Errorf("usage header: %q", help)
 	}
 	for _, want := range []string{"\n  -check-config ", "\n  -v, -version ", "\n  -p name "} {

@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 type pickItem struct {

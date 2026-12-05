@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/agent"
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/agent"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 func headlessPrompt(query string, stdinPiped bool) (string, error) {
@@ -54,7 +54,7 @@ func readStdin(wait bool) string {
 		select {
 		case head = <-first:
 		case <-time.After(5 * time.Second):
-			fmt.Fprintln(os.Stderr, "qi: no stdin within 5s, running without it")
+			fmt.Fprintln(os.Stderr, "qit: no stdin within 5s, running without it")
 			return ""
 		}
 	}

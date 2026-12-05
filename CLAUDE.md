@@ -1,20 +1,20 @@
-# qi
+# qit
 
-Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaScript in qi's own engine (`internal/jsvm`) calling async functions (read, write, edit, bash, jobs, subagent, tool_search, mcp).
+Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaScript in qit's own engine (`internal/jsvm`) calling async functions (read, write, edit, bash, jobs, subagent, tool_search, mcp).
 
 `main.go` holds only `var version` (stamped by goreleaser's `-X main.version`) and `os.Exit(app.Main(os.Args[1:], version))`; everything else is under `internal/`.
 
 ## Commands
 
-- Build: `go build -o qi .`
+- Build: `go build -o qit .`
 - Test: `go test ./...`; `task test` runs every test uncached and fails when the suite takes 5s or more (local budget, ~4s now)
 - Race: `go test -race ./...` is what CI runs (plus gofmt, vet, golangci-lint, bwrap installed for the Linux sandbox); `task ch` does not run `-race`, so run it yourself after concurrency changes
 - Format, vet, lint, test, security: `task ch` (fmt and lint in parallel, then `task test` and `task security`; lint runs golangci-lint v2.15.0 via `go run`, same as CI)
 - Hooks: `lefthook.yml` runs gofmt on staged files plus `task lint` and `go test ./...` on pre-commit; `actionlint` and `task ch` (go test, task security) run on pre-push. Run `lefthook install` once after checkout.
 - Golden requests: `go test ./internal/app -run TestRequestBodiesPinned -update` rewrites `internal/app/testdata/request-*.json`; only update when the request change is intended, and read the diff
-- Headless smoke test: `./qi -q "prompt" </dev/null` (uses `~/.config/qi/config.json`); `./qi -check-config [-config f] [-p name]` validates config without calling the API
+- Headless smoke test: `./qit -q "prompt" </dev/null` (uses `~/.config/qit/config.json`); `./qit -check-config [-config f] [-p name]` validates config without calling the API
 - Compaction by hand: `-config` with a copy of the config and a small `compact_at` (`20000` or `1.5%`); prompt and tools alone are ~5k tokens, so lower values pause auto-compaction
-- UI testing: run in tmux (`tmux new-session -d -s ai -x 120 -y 40 './qi'`, then `send-keys`/`capture-pane`); shift+tab is `$'\e[Z'`, bracketed paste via `tmux paste-buffer -p`
+- UI testing: run in tmux (`tmux new-session -d -s ai -x 120 -y 40 './qit'`, then `send-keys`/`capture-pane`); shift+tab is `$'\e[Z'`, bracketed paste via `tmux paste-buffer -p`
 - `internal/jsvm/bench` is its own Go module (own `go.mod`), so `go test ./...` skips it
 
 ## Rules
@@ -57,7 +57,7 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 ## Adding X
 
 - **Config key**: field in `config/config.go` (`Config`, `Provider` or `MCPServer`); `schema.json` (type, default, description); enum or minimum in `validate.go`; default in `applyDefaults`
-  - then: `/config` toggle in `app/settings.go` if it is a live boolean; `agent/builtin/qi-config/SKILL.md` if it covers the area; readme "Configure"; run `TestSchemaMatchesConfig`
+  - then: `/config` toggle in `app/settings.go` if it is a live boolean; `agent/builtin/qit-config/SKILL.md` if it covers the area; readme "Configure"; run `TestSchemaMatchesConfig`
 - **Slash command**: entry in `commandList` (`app/commands.go`: `name`, `args`, `help`, `short`, `run`, `pickArg`); help and picker derive from it; readme "Commands" (hand-kept); tests in `app/commands_test.go`
 - **Code-mode function**: constructor returning `*tools.Function` with a `CodeSpec` (`Name`, `Params`, `Options`, `Doc`), `HookNames` (Claude Code names, e.g. `Bash`) and `Path` (per-path locks)
   - mode checks live inside `Run`: `env.readOnly()`, `env.project()`, `env.checkWritable`; `Function.Name` (log, labels) may differ from the JS name `CodeSpec.Name` (`mcp_call` vs `mcp`)
@@ -80,7 +80,7 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 - `usage.go` `/usage`: sums `usage` of this session, its subagents (meta `parent_session`) and all sessions of 30 days by day, model, project; `prices.go` models.dev estimates (`~`), cached a day
 - `settings.go` the `/config` toggles (`run_code`, `show_reasoning`, `terminal_images`), applied live and saved with `config.SetValue` into the active profile when it sets the key
 - `picker.go` pickers (`"builtin"` is `ui.Editor.Pick`, else the `picker` command); `browse.go` the builtin `@` browser; `filelist.go` the `@` list for an external picker
-- `pickcmd.go` `qi pick` for scripts on `/dev/tty`; `ttyEditor` also serves `qi -r` before the repl exists
+- `pickcmd.go` `qit pick` for scripts on `/dev/tty`; `ttyEditor` also serves `qit -r` before the repl exists
 - `external.go` the external tool contract: `toolAvailable`, `expandTool` (placeholders become quote-aware `$QI_*` env refs, never shell code), `choose`, `runQuiet`, `runTTY`, `toolKeys`
 - `sessions.go` `/resume`, `-r`, `-show`; `render.go` a session as text (plain for `-show`, colored for `/history`; a `run` call shows its code and inner `calls`)
 
@@ -92,26 +92,26 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 - `compact.go` summary request on unchanged history, verbatim tail without reasoning between turns, summary only mid-turn, overflow retry, thrash pause, `TryCompactIdle`
 - `prompt.go` `LoadPrompt`/`BuildSystemPrompt` (three parts, see Rules; named sections for `/context`), `LoadSkills`, `LoadCommands`, `ProjectRoots`; `context.go` the `/context` breakdown
 - `format.go` turn stats, context usage, `FmtTokens`; `images.go` evicts the oldest images past 100 or 24 MB; `scratch.go` the per-session scratch dir
-- `builtin.go` + `builtin/qi-config/SKILL.md` the built-in skill and schema, served from memory under `qi://skills/qi-config/` (`tools.Embed`); `frontmatter.go` SKILL.md frontmatter
+- `builtin.go` + `builtin/qit-config/SKILL.md` the built-in skill and schema, served from memory under `qit://skills/qit-config/` (`tools.Embed`); `frontmatter.go` SKILL.md frontmatter
 - `hooks.go` Claude Code hooks: files parsed once (missing skipped, malformed stops startup), one event's hooks run in parallel, `async` ones detached; `Hooks.Attach` wires session, mode, spill
 - Hook text the model sees goes through `capText` (cut, rest spilled); `onFailure` and `updatedToolOutput` follow Claude Code (`TestOnFailureBlock`, `TestPostToolUseUpdatedOutput`)
 - `trust.go` project hooks need trust: the trust file pins each dir to a fingerprint of its project hooks (`async` included)
-- `subagent.go` `SubagentRunner` runs `qi -q … -json` (`Args`: `-p <profile>` for a listed profile, else the parent's `-model`/`-provider`/`-p`; always the parent's current mode flag, which wins over the profile's `mode`) with `SubagentEnv`, `ParentSessionEnv` (meta `parent_session`), `QI_MCP` (the parent's startup servers) and `QI_ACCESS` (`config.Access`: the parent's current `project_writable`/`read_only_allow` and its startup `hook_files`, expanded, only the user files when it skipped project hooks; the child replaces its profile's values, so sandbox, allowlist and hooks match the parent; a child whose project hooks no longer match the trust file fails at startup); the child writes to `subagents/`, answers with its last text
+- `subagent.go` `SubagentRunner` runs `qit -q … -json` (`Args`: `-p <profile>` for a listed profile, else the parent's `-model`/`-provider`/`-p`; always the parent's current mode flag, which wins over the profile's `mode`) with `SubagentEnv`, `ParentSessionEnv` (meta `parent_session`), `QI_MCP` (the parent's startup servers) and `QI_ACCESS` (`config.Access`: the parent's current `project_writable`/`read_only_allow` and its startup `hook_files`, expanded, only the user files when it skipped project hooks; the child replaces its profile's values, so sandbox, allowlist and hooks match the parent; a child whose project hooks no longer match the trust file fails at startup); the child writes to `subagents/`, answers with its last text
 
 ### internal/tools
 - `tools.go` `Function` (one async JS function: `Name`, `Code`, `Run`, `Label`, `Path`, `HookNames`), `Env` (cwd, mode, scratch, jobs), `Result`, hooks types, `Tool.Execute`, `OneLine`, `DoneLine`
 - `run.go` `Run(funcs...)` builds the one API tool `run` (`RunName`): a cell in a persistent jsvm VM; `Replace` swaps a function, `Reset` drops the VM; `run` fires no hooks, inner calls do
 - `cell.go` the cell loop: parallel calls (capped), per-path locks, timeouts, interrupt; tests shrink time with `runner.second`; `cellout.go` the result text (head and tail, spill file)
 - `code.go` `CodeSpec` and JS arguments to tool input; `rundoc.go` the generated `run` description (changing it changes the goldens); `Result.Calls` lands on the tool_result as `calls`
-- `fs.go` `read` (images, `crop`, `qi://` files), `write`, `edit`; `files.go` the stale-file guard (write refuses a file changed since last read) and diffs of outside changes for the model
+- `fs.go` `read` (images, `crop`, `qit://` files), `write`, `edit`; `files.go` the stale-file guard (write refuses a file changed since last read) and diffs of outside changes for the model
 - `bash.go` `bash` with timeout and output cap; `readonly.go` the read-only allowlist (`CheckReadOnly`, `DefaultAllow`; no `$`/backticks, go flag allowlist)
 - `project.go` project mode: bash under sandbox-exec (macOS) or bwrap; writable roots are cwd, git dirs, temp, scratch, build caches, ~/.Trash and `project_writable`
 - Project mode also: git config/hooks/commondir/gitdir read-only, `.git` pinned; no ptys; network on (macOS unix sockets limited); no usable sandbox refuses bash (`TestProjectMode*`)
 - `checkWritable` guards write/edit after resolving symlinks; hooks and MCP run outside the sandbox
-- `jobs.go` background bash (`background`, 1h default, 24h max): output to the spill dir, a `<background-job>` notice when it exits, times out or is killed from outside qi (none when qi kills it), all killed on /clear, session load, exit
+- `jobs.go` background bash (`background`, 1h default, 24h max): output to the spill dir, a `<background-job>` notice when it exits, times out or is killed from outside qit (none when qit kills it), all killed on /clear, session load, exit
 - A headless answer that ends with jobs running gets one `<background-jobs>` note, then waits for them (tests: `TestBackgroundJob*`, `TestLeftoverProcessesStayKillable`)
 - `subagent.go` the `subagent` function (`{profile, effort}` from `config.SubagentChoices`, 30 min `SubagentTimeout`); `mcp.go` `tool_search` and `mcp` (`MCPFuncs`), compact listing past 10 tools, never cut by the output cap
-- `image.go` scales images to ≤1568px (`imgutil.Resize`); `embedded.go` `Embed`/`Embedded` for `qi://` paths
+- `image.go` scales images to ≤1568px (`imgutil.Resize`); `embedded.go` `Embed`/`Embedded` for `qit://` paths
 
 ### internal/jsvm (biggest package; read `doc.go` first)
 - `doc.go` the embedder contract: cells, `RunJobs` after every `RunCell`, `Interrupt`/`InterruptAfter`, limits, supported and unsupported language

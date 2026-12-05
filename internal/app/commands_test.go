@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/mcp"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/mcp"
 )
 
 func TestExpandArgs(t *testing.T) {

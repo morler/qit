@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/mcp/mcptest"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/mcp/mcptest"
 )
 
 func TestMain(m *testing.M) {

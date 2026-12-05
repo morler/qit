@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qi/internal/ui"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 func keyEditor(t *testing.T, keys ...ui.Key) *ui.Editor {

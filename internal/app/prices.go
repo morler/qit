@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
 )
 
 const (
@@ -195,7 +195,7 @@ func (s *priceSource) fetch(ctx context.Context) (*priceBook, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "qi")
+	req.Header.Set("User-Agent", "qit")
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, err

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/jsvm/bench/harness"
+	"github.com/paul-nameless/qit/internal/jsvm/bench/harness"
 )
 
 type runOut struct {

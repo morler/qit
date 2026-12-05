@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 func TestSplitHookFiles(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("QI_CONFIG_DIR", filepath.Join(home, ".config", "qi"))
+	t.Setenv("QI_CONFIG_DIR", filepath.Join(home, ".config", "qit"))
 	user := filepath.Join(home, ".claude", "settings.json")
 	plugin := filepath.Join(home, ".claude", "plugins", "x", ".claude", "settings.json")
 	proj := "/work/repo/.claude/settings.json"
@@ -40,7 +40,7 @@ func selectHooks(t *testing.T, roots, configured []string, interactive bool, ask
 func TestSelectHookFilesAndRoots(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("QI_CONFIG_DIR", filepath.Join(home, ".config", "qi"))
+	t.Setenv("QI_CONFIG_DIR", filepath.Join(home, ".config", "qit"))
 	repo := t.TempDir()
 	os.MkdirAll(filepath.Join(repo, ".git"), 0o700)
 	os.MkdirAll(filepath.Join(repo, "sub", ".claude"), 0o700)

@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/jsvm/bench/harness"
-	"github.com/paul-nameless/qi/internal/jsvm/bench/oracle"
-	"github.com/paul-nameless/qi/internal/jsvm/bench/pool"
+	"github.com/paul-nameless/qit/internal/jsvm/bench/harness"
+	"github.com/paul-nameless/qit/internal/jsvm/bench/oracle"
+	"github.com/paul-nameless/qit/internal/jsvm/bench/pool"
 )
 
 type candidate struct {

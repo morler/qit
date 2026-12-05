@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm"
 )
 
 func answered(t *testing.T, cwd, kind string, prompts ...string) *Session {

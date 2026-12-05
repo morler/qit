@@ -241,7 +241,7 @@ type callSlot struct {
 func (o *OpenAI) Stream(ctx context.Context, req Request, onDelta func(Delta)) (Message, Usage, error) {
 	headers := o.streamHeaders()
 	if o.OpenRouter {
-		headers["X-Title"] = "qi"
+		headers["X-Title"] = "qit"
 		if req.SessionID != "" {
 			headers["x-session-id"] = req.SessionID
 		}

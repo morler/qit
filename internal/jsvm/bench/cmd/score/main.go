@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/jsvm/bench/pool"
+	"github.com/paul-nameless/qit/internal/jsvm/bench/pool"
 )
 
 type PerfResult struct {

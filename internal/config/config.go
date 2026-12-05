@@ -100,11 +100,11 @@ func Dir() string {
 	if d := os.Getenv("QI_CONFIG_DIR"); d != "" {
 		return d
 	}
-	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config"), "qi")
+	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config"), "qit")
 }
 
 func DataDir() string {
-	return filepath.Join(xdgDir("XDG_DATA_HOME", filepath.Join(".local", "share")), "qi")
+	return filepath.Join(xdgDir("XDG_DATA_HOME", filepath.Join(".local", "share")), "qit")
 }
 
 func xdgDir(env, fallback string) string {
@@ -525,10 +525,10 @@ func sessionID() string {
 		if _, err := rand.Read(raw[:]); err != nil {
 			// A random id is a routing hint, not a security token. Falling back
 			// to the PID keeps the header present and non-empty.
-			generatedSessionID = "qi-" + strconv.Itoa(os.Getpid())
+			generatedSessionID = "qit-" + strconv.Itoa(os.Getpid())
 			return
 		}
-		generatedSessionID = "qi-" + hex.EncodeToString(raw[:])
+		generatedSessionID = "qit-" + hex.EncodeToString(raw[:])
 	})
 	return generatedSessionID
 }

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
+	"github.com/paul-nameless/qit/internal/config"
 )
 
 func TestPick(t *testing.T) {
@@ -88,7 +88,7 @@ func TestExpandTool(t *testing.T) {
 		t.Errorf("env %q", env)
 	}
 	if got, _ := expandTool("fd | {picker}", "builtin", map[string]string{"prompt": "@ "}); got != `fd | "$QI_BIN" pick -p "${QI_PROMPT}"` {
-		t.Errorf("a pipeline into the builtin picker runs qi pick: %s", got)
+		t.Errorf("a pipeline into the builtin picker runs qit pick: %s", got)
 	}
 	evil := "`touch x` $(touch x) \" ' done"
 	out, err := runQuiet(`printf '%s|' {msg} "q={msg}" "$(printf %s {msg})"; sh -c 'printf "%s|" {msg}'`, "", map[string]string{"msg": evil}, "")

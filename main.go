@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/paul-nameless/qi/internal/app"
+	"github.com/paul-nameless/qit/internal/app"
 )
 
 var version = "dev"

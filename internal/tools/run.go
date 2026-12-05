@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/jsvm"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/strutil"
+	"github.com/paul-nameless/qit/internal/jsvm"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/strutil"
 )
 
 const RunName = "run"

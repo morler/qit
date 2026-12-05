@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/mcp"
-	"github.com/paul-nameless/qi/internal/mcp/mcptest"
-	"github.com/paul-nameless/qi/internal/session"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/mcp"
+	"github.com/paul-nameless/qit/internal/mcp/mcptest"
+	"github.com/paul-nameless/qit/internal/session"
 )
 
 func TestQuitStopsMCPServersThatIgnoreEOF(t *testing.T) {

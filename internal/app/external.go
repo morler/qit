@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/proc"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/proc"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 type runner func(*exec.Cmd) error
@@ -166,7 +166,7 @@ func firstLine(s string) string {
 }
 
 func tempFile(ext, content string) (string, error) {
-	f, err := os.CreateTemp("", "qi-*"+ext)
+	f, err := os.CreateTemp("", "qit-*"+ext)
 	if err != nil {
 		return "", err
 	}

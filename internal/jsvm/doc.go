@@ -1,4 +1,4 @@
-// Package jsvm is a small JavaScript engine for qi's code mode.
+// Package jsvm is a small JavaScript engine for qit's code mode.
 //
 // Source is parsed into an AST, every local is resolved to a frame slot or a
 // heap cell, and the program is compiled into a tree of Go closures. Values are

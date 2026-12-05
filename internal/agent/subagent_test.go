@@ -16,11 +16,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qi/internal/config"
-	"github.com/paul-nameless/qi/internal/llm"
-	"github.com/paul-nameless/qi/internal/session"
-	"github.com/paul-nameless/qi/internal/strutil"
-	"github.com/paul-nameless/qi/internal/tools"
+	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/session"
+	"github.com/paul-nameless/qit/internal/strutil"
+	"github.com/paul-nameless/qit/internal/tools"
 )
 
 func entryLines(t *testing.T, entries ...session.Entry) string {
@@ -36,7 +36,7 @@ func entryLines(t *testing.T, entries ...session.Entry) string {
 }
 
 func fakeChild(t *testing.T, stdout, stderr string, code int) string {
-	script := filepath.Join(t.TempDir(), "qi")
+	script := filepath.Join(t.TempDir(), "qit")
 	body := "#!/bin/sh\ncase \" $* \" in *\" -json \"*) ;; *) echo 'no -json' >&2; exit 3;; esac\ncat \"$0.out\"\ncat \"$0.err\" >&2\nexit $(cat \"$0.code\")\n"
 	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
 		t.Fatal(err)
@@ -77,11 +77,11 @@ func TestSubagentReadsJSONEntries(t *testing.T) {
 
 func TestSubagentFailureReportsFatalError(t *testing.T) {
 	t.Parallel()
-	long := "qi: api error 402: " + strings.Repeat("ж", 400)
+	long := "qit: api error 402: " + strings.Repeat("ж", 400)
 	cases := []struct{ stderr, want string }{
-		{"qi: config: bad key\n", "exit status 1: qi: config: bad key"},
-		{"**Reasoning**\nqi: no stdin within 5s, running without it\nthinking\n✓ read a.go\n5 req · done\nqi: api error 402: budget\nlate  words", "exit status 1: qi: api error 402: budget late words"},
-		{"thinking\nqi: api error 429: {\n  \"error\": {\n    \"message\": \"slow down\"\n  }\n}\n", `exit status 1: qi: api error 429: { "error": { "message": "slow down" } }`},
+		{"qit: config: bad key\n", "exit status 1: qit: config: bad key"},
+		{"**Reasoning**\nqit: no stdin within 5s, running without it\nthinking\n✓ read a.go\n5 req · done\nqit: api error 402: budget\nlate  words", "exit status 1: qit: api error 402: budget late words"},
+		{"thinking\nqit: api error 429: {\n  \"error\": {\n    \"message\": \"slow down\"\n  }\n}\n", `exit status 1: qit: api error 429: { "error": { "message": "slow down" } }`},
 		{"thinking\nlast words\n\n", "exit status 1: last words"},
 		{"", "exit status 1"},
 		{long + "\n", "exit status 1: " + strutil.CutStart(long, maxCause) + "…"},
@@ -105,7 +105,7 @@ func TestSubagentCancelWithGrandchildHoldingStdout(t *testing.T) {
 		t.Skip("perl not installed")
 	}
 	dir := t.TempDir()
-	script, marker := filepath.Join(dir, "qi"), filepath.Join(dir, "grandchild")
+	script, marker := filepath.Join(dir, "qit"), filepath.Join(dir, "grandchild")
 	body := "#!/bin/sh\nperl -MPOSIX -e 'fork and exit; POSIX::setsid(); open(my $f, \">\", \"$ARGV[0].tmp\") or die; print $f $$; close $f; rename(\"$ARGV[0].tmp\", $ARGV[0]); sleep 30' '" + marker + "' &\necho started >&2\nexec sleep 30\n"
 	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
 		t.Fatal(err)
@@ -145,7 +145,7 @@ func TestSubagentTimeoutKeepsFinalAnswer(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			script := filepath.Join(dir, "qi")
+			script := filepath.Join(dir, "qit")
 			answered := llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "Server checked."}}}
 			if err := os.WriteFile(script+".out", []byte(entryLines(t, session.Entry{Type: "message", Message: &answered}, session.Entry{Type: "message", Message: &c.last})), 0o600); err != nil {
 				t.Fatal(err)

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/paul-nameless/qi/internal/testenv"
+	"github.com/paul-nameless/qit/internal/testenv"
 )
 
 func TestMain(m *testing.M) {

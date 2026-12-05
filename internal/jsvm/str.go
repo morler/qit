@@ -1,7 +1,7 @@
 package jsvm
 
 import (
-	"github.com/paul-nameless/qi/internal/jsvm/regex"
+	"github.com/paul-nameless/qit/internal/jsvm/regex"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
