@@ -1,13 +1,14 @@
 ---
 id: 8
 title: 复核 regex subject 的阈值命名与重复引用
-status: open
+status: closed
 priority: low
 labels:
     - quality
     - refactor
 created: "2026-12-05"
-updated: "2026-12-05"
+updated: "2026-12-06"
+closed: "2026-12-06"
 ---
 
 来源：supercov 全量质量评审（快照 q_f3a4b4fc6af8e69a，liquid/d1.2；复核时以现有源码为准）。该条目经源码复核确认为真实的命名/可读性问题；同报告中其他多数“magic values”是对 UTF-16/正则/字节级算法常量的误报，不单独立项。
@@ -19,3 +20,7 @@ updated: "2026-12-05"
 建议：复核 checkEvery 的两处用法；若语义确实相同，仅做命名澄清，无需改动算法；若不同，拆分为 cacheCheckEvery 与 anchorMaxDistance，并分别验证 regex 的锚点选择与缓存写入行为。不要删除 subjCacheMin。
 
 验收：零未使用常量，阈值语义可从名字直接读出；regex 测试与 oracle 保持全绿。
+
+## Note 2026-12-06
+
+复核结论：checkEvery 的两处用途语义不同——start() 中它是“距上次锚点足够近则直接复用”的按单位距离阈值，seek() 中它是“每推进多少字节保存一个检查点”的工作索引步长。已拆为 anchorReuseDistance 与 checkpointStride（值保持 1024，行为不变），regex 测试全绿；subjCacheMin 保留并确认在 regex.go 使用。

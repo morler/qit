@@ -35,8 +35,12 @@ type track struct {
 }
 
 const (
-	checkEvery = 1024
-	backSteps  = 32
+	// checkpointStride is the work-index distance between saved checkpoints.
+	checkpointStride = 1024
+	// anchorReuseDistance is how close the last anchor must be, in the unit
+	// being seeked, before it is reused instead of the checkpoint scan.
+	anchorReuseDistance = 1024
+	backSteps           = 32
 )
 
 func (sj *subject) reset(s string) {
@@ -218,7 +222,7 @@ func (c cursor) back(p [3]int) ([3]int, bool) {
 }
 
 func (c cursor) start(t *track, target, by int) ([3]int, int) {
-	if a := t.anchors[t.last]; a[by] <= target && target-a[by] < checkEvery {
+	if a := t.anchors[t.last]; a[by] <= target && target-a[by] < anchorReuseDistance {
 		return a, t.last
 	}
 	best, slot := t.checkpoint(target, by), -1
@@ -263,7 +267,7 @@ func (c cursor) seek(target, by int) ([3]int, bool) {
 			break
 		}
 		p = q
-		if p[cWork] >= (len(t.checks)+1)*checkEvery {
+		if p[cWork] >= (len(t.checks)+1)*checkpointStride {
 			t.checks = append(t.checks, p)
 		}
 	}
