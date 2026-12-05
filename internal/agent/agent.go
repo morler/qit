@@ -436,40 +436,21 @@ func (a *Agent) Turn(ctx context.Context, blocks []llm.Block) (string, TurnStats
 	a.busy.Lock()
 	defer a.busy.Unlock()
 	var stats TurnStats
-	compactFailed := false
-	if a.needsCompaction() {
-		if err := a.compact(ctx, compactOpts{auto: true}); err != nil {
-			compactFailed = true
-			a.ui.Error("compaction failed: " + err.Error())
-		}
-	}
+	t := &turnState{}
+	t.compactAtStart(ctx, a)
 	blocks, undo := a.addTurnNotes(blocks)
 	a.appendMsg(llm.Message{Role: llm.RoleUser, Blocks: blocks}, nil)
 	maxRounds := a.Config().MaxRounds
-	stopActive := false
-	overflowRetried := false
-	nudged := false
 	for round := 0; ; round++ {
 		if maxRounds > 0 && round >= maxRounds {
 			return "", stats, fmt.Errorf("stopped after %d model requests (max_rounds)", maxRounds)
 		}
-		if !compactFailed && a.conv.tool != nil && a.needsCompaction() {
-			if err := a.compact(ctx, compactOpts{auto: true, midTurn: true}); err != nil {
-				compactFailed = true
-				a.ui.Error("compaction failed: " + err.Error())
-			}
-		}
+		t.compactMidTurn(ctx, a)
 		a.evictImages()
 		msg, usage, err := a.stream(ctx)
 		a.ui.EndBlock()
-		if err != nil && !overflowRetried && ctx.Err() == nil && contextTooLong(err) && a.conv.tool != nil {
-			overflowRetried = true
-			a.ui.Info("context too long for the model; compacting and retrying")
-			cerr := a.compact(ctx, compactOpts{midTurn: true, overflow: true})
-			if cerr == nil {
-				continue
-			}
-			a.ui.Error("compaction failed: " + cerr.Error())
+		if t.retryOverflow(ctx, a, err) {
+			continue
 		}
 		if err != nil {
 			a.recordUsage(usage)
@@ -490,32 +471,93 @@ func (a *Agent) Turn(ctx context.Context, blocks []llm.Block) (string, TurnStats
 		if a.headless && len(calls) > 0 && strings.TrimSpace(msg.Text()) != "" {
 			a.ui.Info(strings.TrimSpace(msg.Text()))
 		}
-		var next []llm.Block
-		if len(calls) > 0 {
-			next = a.execute(ctx, calls)
-			if ctx.Err() != nil {
-				a.appendMsg(llm.Message{Role: llm.RoleUser, Blocks: next}, nil)
-				return "", stats, context.Canceled
-			}
-			if cb, ok := a.changesBlock(); ok {
-				next = append(next, cb)
-			}
-		} else if nudge, ok := a.jobsNudge(&nudged); ok {
-			next = nudge
-		} else if !a.awaitJobs(ctx) {
-			if ctx.Err() != nil && a.headless {
-				return msg.Text(), stats, nil
-			}
-			if ctx.Err() != nil {
-				return "", stats, context.Canceled
-			}
-			next = a.stopHookBlocks(ctx, msg.Text(), &stopActive)
-			if len(next) == 0 {
-				return msg.Text(), stats, nil
-			}
+		next, done, text, err := t.afterReply(ctx, a, msg, calls)
+		if done {
+			return text, stats, err
 		}
 		a.appendNext(next)
 	}
+}
+
+// turnState carries the per-turn flags that the main loop and its helpers share.
+type turnState struct {
+	compactFailed   bool
+	overflowRetried bool
+	nudged          bool
+	stopActive      bool
+}
+
+// compactAtStart compacts before the user blocks are added, when the context is
+// already too large. A failure is reported once and does not stop the turn.
+func (t *turnState) compactAtStart(ctx context.Context, a *Agent) {
+	if !a.needsCompaction() {
+		return
+	}
+	if err := a.compact(ctx, compactOpts{auto: true}); err != nil {
+		t.compactFailed = true
+		a.ui.Error("compaction failed: " + err.Error())
+	}
+}
+
+// compactMidTurn compacts between rounds while tool results keep growing the
+// context.
+func (t *turnState) compactMidTurn(ctx context.Context, a *Agent) {
+	if t.compactFailed || a.conv.tool == nil || !a.needsCompaction() {
+		return
+	}
+	if err := a.compact(ctx, compactOpts{auto: true, midTurn: true}); err != nil {
+		t.compactFailed = true
+		a.ui.Error("compaction failed: " + err.Error())
+	}
+}
+
+// retryOverflow compacts and reports whether the stream must be retried after a
+// context-too-long error. It retries at most once per turn.
+func (t *turnState) retryOverflow(ctx context.Context, a *Agent, err error) bool {
+	if err == nil || t.overflowRetried || ctx.Err() != nil || !contextTooLong(err) || a.conv.tool == nil {
+		return false
+	}
+	t.overflowRetried = true
+	a.ui.Info("context too long for the model; compacting and retrying")
+	cerr := a.compact(ctx, compactOpts{midTurn: true, overflow: true})
+	if cerr == nil {
+		return true
+	}
+	a.ui.Error("compaction failed: " + cerr.Error())
+	return false
+}
+
+// afterReply decides how the turn continues once a reply arrived: run its tool
+// calls, wait for background jobs, or apply the stop hook. done means Turn
+// should return with text and err.
+func (t *turnState) afterReply(ctx context.Context, a *Agent, msg llm.Message, calls []llm.Block) (next []llm.Block, done bool, text string, err error) {
+	if len(calls) > 0 {
+		next = a.execute(ctx, calls)
+		if ctx.Err() != nil {
+			a.appendMsg(llm.Message{Role: llm.RoleUser, Blocks: next}, nil)
+			return nil, true, "", context.Canceled
+		}
+		if cb, ok := a.changesBlock(); ok {
+			next = append(next, cb)
+		}
+		return next, false, "", nil
+	}
+	if nudge, ok := a.jobsNudge(&t.nudged); ok {
+		return nudge, false, "", nil
+	}
+	if !a.awaitJobs(ctx) {
+		if ctx.Err() != nil && a.headless {
+			return nil, true, msg.Text(), nil
+		}
+		if ctx.Err() != nil {
+			return nil, true, "", context.Canceled
+		}
+		next = a.stopHookBlocks(ctx, msg.Text(), &t.stopActive)
+		if len(next) == 0 {
+			return nil, true, msg.Text(), nil
+		}
+	}
+	return next, false, "", nil
 }
 
 func (a *Agent) addTurnNotes(blocks []llm.Block) ([]llm.Block, func()) {
