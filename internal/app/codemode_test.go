@@ -237,6 +237,35 @@ func TestConfigTogglesRunCode(t *testing.T) {
 	}
 }
 
+func TestToggleSavesSubagentPolicyAsString(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	display, out := capturePrinter(t)
+	r := &repl{agent: newTestAgent(t, cfg), display: display, opts: options{configPath: path}}
+	for i, want := range []string{"proactive", "off"} {
+		if err := r.toggleSetting("subagent_policy"); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reloaded, err := config.Load(path, "")
+		if err != nil || reloaded.SubagentPolicy != want {
+			t.Fatalf("toggle %d: policy %q, err %v; file: %s", i, reloaded.SubagentPolicy, err, data)
+		}
+		if !strings.Contains(out.String(), "subagent_policy: "+want+" (saved)") {
+			t.Errorf("toggle %d printed %q", i, out.String())
+		}
+	}
+}
+
 func TestToggleSavesWhereTheSettingIsDefined(t *testing.T) {
 	t.Setenv("QI_SESSION_DIR", t.TempDir())
 	path := filepath.Join(t.TempDir(), "config.json")

@@ -79,7 +79,11 @@ func (r *repl) toggleSetting(key string) error {
 	cfg := r.agent.Config()
 	v := !s.get(cfg)
 	r.agent.EditConfig(func(c *config.Config) { s.set(c, v) })
-	inProfile, err := config.SetValue(r.opts.configPath, cfg.Profile, s.key, v)
+	saved := any(v)
+	if s.key == "subagent_policy" {
+		saved = config.PolicyValue(v)
+	}
+	inProfile, err := config.SetValue(r.opts.configPath, cfg.Profile, s.key, saved)
 	switch {
 	case err != nil:
 		r.display.Info(fmt.Sprintf("%s: %s (not saved)", s.key, s.value(v)))
