@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paul-nameless/qit/internal/config"
 	"github.com/paul-nameless/qit/internal/llm"
 	"github.com/paul-nameless/qit/internal/llm/llmtest"
 	"github.com/paul-nameless/qit/internal/tools"
@@ -54,6 +55,18 @@ func TestDelegationHintOnlyWhenProactive(t *testing.T) {
 		if hint != tc.want {
 			t.Errorf("policy %q: hint %v, want %v", tc.policy, hint, tc.want)
 		}
+	}
+}
+
+func TestDelegationHintFollowsRuntimeConfig(t *testing.T) {
+	t.Parallel()
+	a, p := delegationAgent(t, "off")
+	a.Reconfigure(config.Config{Model: "m", SubagentPolicy: "proactive"}, p)
+	if _, _, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: "explore the repo"}}); err != nil {
+		t.Fatal(err)
+	}
+	if hint, _ := firstHintState(p.Request(0)); !hint {
+		t.Error("hint should follow a runtime policy change")
 	}
 }
 
