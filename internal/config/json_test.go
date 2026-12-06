@@ -350,6 +350,7 @@ func TestSchemaMatchesConfig(t *testing.T) {
 		"cache_ttl":        {root.Properties["cache_ttl"].Enum, cacheTTLs},
 		"reasoning_effort": {root.Properties["reasoning_effort"].Enum, Efforts},
 		"mode":             {root.Properties["mode"].Enum, modeNames},
+		"subagent_policy":  {root.Properties["subagent_policy"].Enum, SubagentPolicies},
 	}
 	for key, e := range enums {
 		if !slices.Equal(e[0], e[1]) {

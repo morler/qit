@@ -86,6 +86,13 @@ func (t *Tool) Replace(f *Function) {
 	}
 }
 
+func (t *Tool) Has(name string) bool {
+	t.r.mu.Lock()
+	defer t.r.mu.Unlock()
+	_, ok := t.r.funcs[name]
+	return ok
+}
+
 func (t *Tool) Reset(hadCells bool) {
 	r := t.r
 	r.mu.Lock()

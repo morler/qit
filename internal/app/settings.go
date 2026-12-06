@@ -20,6 +20,7 @@ var settings = []setting{
 	{key: "run_code", on: "full", off: "compact", desc: "the code of each run call: all of it, or one line", get: config.Config.RunCodeOn, set: func(c *config.Config, v bool) { c.RunCode = &v }},
 	{key: "show_reasoning", on: "on", off: "off", desc: "print the model's reasoning", get: config.Config.ShowReasoningOn, set: func(c *config.Config, v bool) { c.ShowReasoning = &v }},
 	{key: "terminal_images", on: "on", off: "off", desc: "draw images named in the answer (Ghostty, kitty)", get: config.Config.TerminalImagesOn, set: func(c *config.Config, v bool) { c.TerminalImages = &v }},
+	{key: "subagent_policy", on: "proactive", off: "off", desc: "guide the model to delegate independent work", get: config.Config.SubagentPolicyOn, set: func(c *config.Config, v bool) { c.SubagentPolicy = config.PolicyValue(v) }},
 }
 
 func findSetting(key string) *setting {

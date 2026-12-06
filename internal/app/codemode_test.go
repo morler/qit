@@ -232,7 +232,7 @@ func TestConfigTogglesRunCode(t *testing.T) {
 	r.handleInput("/config run_code")
 	r.handleInput("/config show_reasoning")
 	r.handleInput("/config nope")
-	if got := out.String()[before:]; !strings.Contains(got, "run_code: full (saved)") || !strings.Contains(got, "show_reasoning: off (saved)") || !strings.Contains(got, `unknown setting "nope" (switchable: run_code, show_reasoning, terminal_images)`) || !r.agent.Config().RunCodeOn() || r.agent.Config().ShowReasoningOn() {
+	if got := out.String()[before:]; !strings.Contains(got, "run_code: full (saved)") || !strings.Contains(got, "show_reasoning: off (saved)") || !strings.Contains(got, `unknown setting "nope" (switchable: run_code, show_reasoning, terminal_images, subagent_policy)`) || !r.agent.Config().RunCodeOn() || r.agent.Config().ShowReasoningOn() {
 		t.Errorf("typed toggle printed %q", got)
 	}
 }

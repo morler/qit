@@ -73,6 +73,7 @@ type conversation struct {
 	paused       bool
 	thrashAt     int
 	windowWarned bool
+	delegated    bool
 }
 
 func New(o Options) *Agent {
@@ -142,7 +143,7 @@ func (a *Agent) resetConversation(msgs []llm.Message) {
 	a.conv.messages = msgs
 	a.env.ForgetFiles()
 	a.conv.announced, a.conv.carry = config.ModeYolo, nil
-	a.conv.paused, a.conv.thrashAt = false, 0
+	a.conv.paused, a.conv.thrashAt, a.conv.delegated = false, 0, false
 }
 
 func (a *Agent) Reset(s *session.Session) {
@@ -372,6 +373,30 @@ func (a *Agent) restoreModeAfter(hadNote bool) {
 	}
 }
 
+func (a *Agent) lastMessage() llm.Message {
+	if len(a.conv.messages) == 0 {
+		return llm.Message{}
+	}
+	return a.conv.messages[len(a.conv.messages)-1]
+}
+
+func (a *Agent) delegationEnabled() bool {
+	if a.conv.tool == nil || !a.conv.tool.Has("subagent") {
+		return false
+	}
+	cfg := a.Config()
+	return cfg.SubagentPolicy == "proactive" && len(cfg.SubagentChoices()) > 0
+}
+
+func userTurnWantsDelegation(blocks []llm.Block) bool {
+	for _, b := range blocks {
+		if b.Type == llm.BlockText && wantsDelegation(b.Text) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *Agent) changesBlock() (llm.Block, bool) {
 	text, paths := a.env.FileChanges()
 	if text == "" {
@@ -532,6 +557,11 @@ func (t *turnState) retryOverflow(ctx context.Context, a *Agent, err error) bool
 // should return with text and err.
 func (t *turnState) afterReply(ctx context.Context, a *Agent, msg llm.Message, calls []llm.Block) (next []llm.Block, done bool, text string, err error) {
 	if len(calls) > 0 {
+		if slices.ContainsFunc(calls, func(b llm.Block) bool { return b.Name == "subagent" }) || slices.ContainsFunc(msg.ToolUses(), func(b llm.Block) bool {
+			return b.Name == tools.RunName && strings.Contains(string(b.Input), "subagent")
+		}) {
+			a.conv.delegated = true
+		}
 		next = a.execute(ctx, calls)
 		if ctx.Err() != nil {
 			a.appendMsg(llm.Message{Role: llm.RoleUser, Blocks: next}, nil)
@@ -564,6 +594,9 @@ func (a *Agent) addTurnNotes(blocks []llm.Block) ([]llm.Block, func()) {
 	n := len(blocks)
 	blocks = append(blocks, a.conv.carry...)
 	a.conv.carry = nil
+	if a.delegationEnabled() && !a.conv.delegated && !hasDelegationHint(blocks) && !usedSubagent(a.lastMessage().Blocks) && !userTurnWantsDelegation(blocks[:n]) {
+		blocks = append(blocks, llm.Block{Type: llm.BlockText, Text: delegationHint})
+	}
 	if cb, ok := a.changesBlock(); ok {
 		blocks = append(blocks, cb)
 	}

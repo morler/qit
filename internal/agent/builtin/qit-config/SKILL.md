@@ -33,6 +33,8 @@ qit is the agent you are running in. Its settings are JSON files.
 
 `subagent_profiles` lists the profiles the agent may run as subagents, by name; each must exist in `profiles`, and the current profile may be listed. A subagent runs `qit -p <name>`: from that profile it takes only the model side (model, provider, effort, limits, `system_prompt_file`, `instruction_files`, `skill_dirs`); from the parent it always takes the mode, `project_writable` and `read_only_allow` as they are when the subagent starts, and the MCP servers and hook files the parent loaded at its start, so a listed profile never widens access. If the project's hooks changed since the parent trusted them, subagents fail until qit is restarted. Listed profiles are validated at startup like the active one. Give each listed profile a `use_for` saying when to pick it; the menu shows it with the profile's model and effort. Without `subagent_profiles`, subagents run the current profile (`current`). `Agent`/`Task` hooks see `tool_input.profile` instead of the old `model`. The old `subagent_models` key is gone: move each entry into a profile with its model, provider and `use_for`, then list the profile's name in `subagent_profiles`.
 
+`subagent_policy` is `off` by default, so only the model decides when to delegate. Set it to `proactive` to add a short, per-turn note that guides the model to call `subagent()` for independent exploration, searches, reviews and summaries, and to start several at once when they are unrelated. It never starts a subagent by itself and leaves small edits, connected conversation, turns that already delegated and requests not to delegate alone. `/config subagent_policy` switches it without saving; the config key saves it.
+
 ## Check your change
 
 Run `qit -check-config` (add `-config path.json` when relevant). It loads the config and every profile without calling any API, checks allowed values, and prints the file and key of the first problem.
@@ -42,7 +44,7 @@ When a change takes effect in a running session:
 - Edits inside the system prompt file, skills, commands or CLAUDE.md files: `/reload`.
 - `mcp`, `hook_files`: only after restarting qit.
 - `mode` (`yolo`, `project`, `read-only`; globally or per profile) and `read_only`: at start, and on `/profile` to a profile that sets one; shift+tab switches the mode in a running session.
-- `run_code`, `show_reasoning` and `terminal_images`: the user can also switch them with `/config`, which saves the change to the file (into the active profile when the profile sets the key).
+- `run_code`, `show_reasoning`, `terminal_images` and `subagent_policy`: the user can also switch them with `/config`, which saves the change to the file (into the active profile when the profile sets the key).
 
 ## MCP servers
 

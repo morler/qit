@@ -124,6 +124,11 @@
       "description": "When to use this profile as a subagent, shown next to its name in the subagent menu of profiles that list it in subagent_profiles.",
       "type": "string"
     },
+    "subagent_policy": {
+      "description": "How eagerly the agent should delegate: off (default, only when the model decides on its own) or proactive (briefly guide the model to use subagent() for independent exploration, search, review or summarization, and to run several at once; never for small edits, connected conversation or when the user says not to delegate). The hint is added to the user's turn, so the default request bytes stay unchanged. It can be switched with /config.",
+      "type": "string",
+      "enum": ["off", "proactive"]
+    },
     "instruction_files": {
       "description": "Instruction files added to the system prompt. Relative paths are looked up in the git root and the working directory; ~ is expanded. Default: [\"~/.claude/CLAUDE.md\", \"CLAUDE.md\", \"AGENTS.md\", \"CLAUDE.local.md\"].",
       "type": "array",

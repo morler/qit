@@ -288,6 +288,7 @@ func TestToolKeysMatchToolDefaults(t *testing.T) {
 	}
 	delete(defaulted, "api")
 	delete(defaulted, "model")
+	delete(defaulted, "subagent_policy")
 	if !maps.Equal(listed, defaulted) {
 		t.Errorf("/config lists tools %v, config defaults %v (other string defaults: update this test)", slices.Sorted(maps.Keys(listed)), slices.Sorted(maps.Keys(defaulted)))
 	}

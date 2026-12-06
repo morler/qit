@@ -73,6 +73,7 @@ type Config struct {
 	NoTools          bool              `json:"-"`
 	systemPromptPath string
 	SubagentProfiles []string                  `json:"subagent_profiles"`
+	SubagentPolicy   string                    `json:"subagent_policy"`
 	UseFor           string                    `json:"use_for"`
 	InstructionFile  []string                  `json:"instruction_files"`
 	SkillDirs        []string                  `json:"skill_dirs"`
@@ -376,6 +377,9 @@ func (c *Config) applyDefaults() {
 			c.BaseURL = "https://openrouter.ai/api/v1"
 		}
 	}
+	if c.SubagentPolicy == "" {
+		c.SubagentPolicy = "off"
+	}
 	if c.Model == "" {
 		switch {
 		case c.API == "anthropic":
@@ -460,6 +464,15 @@ func (c Config) RunCodeOn() bool {
 
 func (c Config) BuiltinSkillsOn() bool {
 	return c.BuiltinSkills == nil || *c.BuiltinSkills
+}
+
+func (c Config) SubagentPolicyOn() bool { return c.SubagentPolicy == "proactive" }
+
+func PolicyValue(on bool) string {
+	if on {
+		return "proactive"
+	}
+	return "off"
 }
 
 func (c Config) ResolveAPIKey() (string, error) {
