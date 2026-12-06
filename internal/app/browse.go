@@ -5,15 +5,18 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/paul-nameless/qit/internal/ui"
 )
+
+const browseDirTimeout = 2 * time.Second
 
 func browseFiles(ed *ui.Editor, cwd string) (string, bool) {
 	dir := cwd
 	var items []ui.PickItem
 	list := func() *ui.PickList {
-		items = readDir(dir)
+		items = readDir(dir, browseDirTimeout)
 		prompt := "@ "
 		if rel := relPath(cwd, dir); rel != "." {
 			prompt += strings.TrimSuffix(rel, "/") + "/"
@@ -46,10 +49,20 @@ func browseFiles(ed *ui.Editor, cwd string) (string, bool) {
 	return path, true
 }
 
-func readDir(dir string) []ui.PickItem {
-	des, _ := os.ReadDir(dir)
+func readDir(dir string, timeout time.Duration) []ui.PickItem {
+	deadline := time.Time{}
+	if timeout > 0 {
+		deadline = time.Now().Add(timeout)
+	}
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		return []ui.PickItem{{Name: "unreadable directory"}}
+	}
 	items := make([]ui.PickItem, 0, len(des))
 	for _, de := range des {
+		if !deadline.IsZero() && time.Now().After(deadline) {
+			return []ui.PickItem{{Name: "directory listing timed out"}}
+		}
 		item := ui.PickItem{Name: de.Name()}
 		if isDirEntry(dir, de) {
 			item = ui.PickItem{Name: de.Name() + "/", Color: ui.Blue}

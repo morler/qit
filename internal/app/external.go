@@ -8,7 +8,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/paul-nameless/qit/internal/config"
@@ -192,6 +194,9 @@ func choose(run runner, command, picker, prompt string, stdin io.Reader) ([]stri
 		vars["file"] = file
 	}
 	cmd := toolCmd(command, picker, vars)
+	proc.Detach(cmd, proc.Group)
+	stop := interruptCommand(cmd)
+	defer stop()
 	cmd.Env = append(cmd.Env, "FZF_DEFAULT_OPTS=", "FZF_DEFAULT_OPTS_FILE=", "QI_PICK_PROMPT="+prompt)
 	cmd.Stdin = stdin
 	var out bytes.Buffer
@@ -215,6 +220,25 @@ func choose(run runner, command, picker, prompt string, stdin io.Reader) ([]stri
 		}
 	}
 	return lines, len(lines) > 0
+}
+
+func interruptCommand(cmd *exec.Cmd) func() {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-sig:
+			if cmd.Process != nil {
+				_ = proc.Terminate(cmd.Process.Pid, proc.Grace)
+			}
+		case <-done:
+		}
+	}()
+	return func() {
+		signal.Stop(sig)
+		close(done)
+	}
 }
 
 func runPlain(cmd *exec.Cmd) error {

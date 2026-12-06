@@ -50,7 +50,7 @@ func browseTree(t *testing.T) string {
 
 func TestReadDirListsEverythingFoldersFirst(t *testing.T) {
 	var names []string
-	for _, it := range readDir(browseTree(t)) {
+	for _, it := range readDir(browseTree(t), 0) {
 		names = append(names, it.Name)
 	}
 	if got := strings.Join(names, ","); got != "b dir/,link/,sub/,.hidden,a.txt" {
