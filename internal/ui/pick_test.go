@@ -43,6 +43,9 @@ func TestFuzzy(t *testing.T) {
 		{"Cfg", "config", false},
 		{"Cfg", "Config", true},
 		{"ая", "дача ая", true},
+		{" go", "go.mod", true},
+		{"go mo", "go.mod", true},
+		{"  ", "go.mod", true},
 	}
 	for _, c := range cases {
 		if _, _, ok := fuzzy(c.query, c.text); ok != c.ok {

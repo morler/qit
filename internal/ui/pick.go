@@ -177,7 +177,12 @@ func fuzzy(query, text string) (int, []int, bool) {
 		return 0, nil, true
 	}
 	fold := !strings.ContainsFunc(query, unicode.IsUpper)
-	q := []rune(query)
+	q := make([]rune, 0, len(query))
+	for _, c := range query {
+		if !unicode.IsSpace(c) {
+			q = append(q, c)
+		}
+	}
 	t := []rune(text)
 	pos := make([]int, 0, len(q))
 	score, qi, prev := 0, 0, -2
