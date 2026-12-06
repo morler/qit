@@ -13,6 +13,10 @@ import (
 const browseDirTimeout = 2 * time.Second
 
 func browseFiles(ed *ui.Editor, cwd string) (string, bool) {
+	return browse(ed, cwd, nil)
+}
+
+func browse(ed *ui.Editor, cwd string, onSpace func(string)) (string, bool) {
 	var items []ui.PickItem
 	dir := cwd
 	list := func(d string) *ui.PickList {
@@ -35,7 +39,7 @@ func browseFiles(ed *ui.Editor, cwd string) (string, bool) {
 		}
 		return list(p)
 	}
-	i, ok, _ := ed.Pick(*list(cwd), ui.PickOptions{
+	opts := ui.PickOptions{
 		OnFilter: resolve,
 		OnPick: func(i int) *ui.PickList {
 			if !strings.HasSuffix(items[i].Name, "/") {
@@ -49,7 +53,23 @@ func browseFiles(ed *ui.Editor, cwd string) (string, bool) {
 			}
 			return list(filepath.Dir(dir))
 		},
-	})
+	}
+	var space bool
+	var query string
+	if onSpace != nil {
+		opts.OnSpace = func(q string) { space, query = true, q }
+	}
+	i, ok, _ := ed.Pick(*list(cwd), opts)
+	if space {
+		if dir != cwd {
+			prefix := strings.TrimSuffix(relPath(cwd, dir), "/") + "/"
+			if query == "" {
+				return prefix, true
+			}
+			query = prefix + query
+		}
+		onSpace(query)
+	}
 	if !ok {
 		return "", false
 	}

@@ -25,6 +25,7 @@ type PickOptions struct {
 	OnBack     func() *PickList
 	OnFilter   func(q string) *PickList
 	OnErase    func()
+	OnSpace    func(query string)
 }
 
 type match struct {
@@ -61,6 +62,13 @@ func (e *Editor) Pick(list PickList, opts PickOptions) (i int, ok, completed boo
 		case <-e.Interrupt:
 			return -1, false, false
 		case k = <-e.T.Keys:
+		}
+		if opts.OnSpace != nil && k.Kind == KeyRune && unicode.IsSpace(k.Rune) {
+			if i, ok := st.selected(); ok && len(st.query) > 0 {
+				return i, true, false
+			}
+			opts.OnSpace(string(st.query))
+			return -1, false, false
 		}
 		switch k.Kind {
 		case KeyEsc, KeyEOF:

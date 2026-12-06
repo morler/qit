@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/paul-nameless/qit/internal/config"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 func TestPick(t *testing.T) {
@@ -148,6 +149,48 @@ func TestFilePicker(t *testing.T) {
 	editConfig(r.agent, func(c *config.Config) { c.FilePicker = "false" })
 	if _, ok := r.filePicker(); ok {
 		t.Error("failing picker should cancel")
+	}
+}
+
+func TestFilePickerSpaceReturnsToPrompt(t *testing.T) {
+	cwd := browseTree(t)
+	writeFiles(t, cwd, "notes file.md")
+	cases := []struct {
+		query string
+		want  string
+	}{
+		{"a.txt", "a.txt"},
+		{"sub/x.go", "sub/x.go"},
+		{"sub/", "sub/"},
+		{"sub/missing.txt", "@sub/missing.txt"},
+		{"notesfile", "'notes file.md'"},
+		{"missing.txt", "@missing.txt"},
+		{"", "@"},
+	}
+	for _, c := range cases {
+		t.Run(c.query, func(t *testing.T) {
+			enter := ui.Key{Kind: ui.KeyEnter}
+			ed := keyEditor(t)
+			ed.T.Keys = make(chan ui.Key, 64)
+			ed.T.Keys <- ui.Key{Kind: ui.KeyRune, Rune: '@'}
+			r := &repl{editor: ed, agent: newTestAgentWith(t, config.Config{FilePicker: config.DefaultPicker}, cwd, nopProvider{}, devNullPrinter(t))}
+			ed.OnAt = func() (string, bool) {
+				for _, k := range runes(c.query + " 请说明这份文件x") {
+					ed.T.Keys <- k
+				}
+				ed.T.Keys <- ui.Key{Kind: ui.KeyBackspace}
+				ed.T.Keys <- enter
+				ed.T.Keys <- enter
+				return r.filePicker()
+			}
+			edLine, err := ed.ReadLine("> ", "请看 ")
+			if want := "请看 " + c.want + " 请说明这份文件"; err != nil || edLine != want {
+				t.Fatalf("submitted %q, %v; want %q", edLine, err, want)
+			}
+			if len(ed.T.Keys) != 1 {
+				t.Fatal("the first Enter should submit the message")
+			}
+		})
 	}
 }
 

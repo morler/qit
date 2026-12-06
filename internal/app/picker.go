@@ -69,7 +69,13 @@ func (r *repl) pickWith(command, prompt string, items []pickItem) (string, bool)
 
 func (r *repl) filePicker() (string, bool) {
 	if cfg := r.agent.Config(); isBuiltin(cfg.FilePicker, cfg.Picker) && r.editor != nil {
-		path, ok := browseFiles(r.editor, r.agent.Cwd())
+		var literal string
+		path, ok := browse(r.editor, r.agent.Cwd(), func(query string) {
+			literal = "@" + query + " "
+		})
+		if !ok && literal != "" {
+			return literal, true
+		}
 		if !ok {
 			return "", false
 		}
