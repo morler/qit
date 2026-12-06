@@ -171,6 +171,31 @@ func TestPickFilterQueryNavigates(t *testing.T) {
 	}
 }
 
+func TestPickEnterOnNoMatchRefilters(t *testing.T) {
+	keys := append(typed("deep/"), Key{Kind: KeyEnter})
+	e := pickEditor(t, keys...)
+	i, ok, _ := e.Pick(PickList{Prompt: "@ ", Items: items("a.txt")}, PickOptions{
+		OnFilter: func(q string) *PickList {
+			if q == "deep/" {
+				return &PickList{Prompt: "@ deep/", Items: items("inner")}
+			}
+			return nil
+		},
+	})
+	if !ok || i != 0 {
+		t.Errorf("enter on an unmatched typed path should navigate: %d %v", i, ok)
+	}
+}
+
+func TestPickEnterOnNoMatchWithoutFilterCancels(t *testing.T) {
+	e := pickEditor(t, append(typed("zz"), Key{Kind: KeyEnter}, Key{Kind: KeyEnter})...)
+	if i, ok, _ := e.Pick(PickList{Items: items("a", "b")}, PickOptions{
+		OnFilter: func(string) *PickList { return nil },
+	}); ok {
+		t.Errorf("enter on no match with a nil-resolving filter should cancel: %d %v", i, ok)
+	}
+}
+
 func TestPickFrame(t *testing.T) {
 	p := &Printer{TTY: false}
 	st := &pickState{}

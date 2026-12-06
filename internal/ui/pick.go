@@ -68,16 +68,23 @@ func (e *Editor) Pick(list PickList, opts PickOptions) (i int, ok, completed boo
 		case KeyEnter, KeyTab:
 			i, ok := st.selected()
 			if !ok {
-				continue
-			}
-			if k.Kind == KeyTab || st.opts.OnPick == nil {
+				if st.opts.OnFilter == nil {
+					continue
+				}
+				next := st.opts.OnFilter(string(st.query))
+				if next == nil {
+					return -1, false, false
+				}
+				e.P.Locked(func() { st.query = nil; st.show(next) })
+			} else if k.Kind == KeyTab || st.opts.OnPick == nil {
 				return i, true, k.Kind == KeyTab
+			} else {
+				next := st.opts.OnPick(i)
+				if next == nil {
+					return i, true, false
+				}
+				e.P.Locked(func() { st.show(next) })
 			}
-			next := st.opts.OnPick(i)
-			if next == nil {
-				return i, true, false
-			}
-			e.P.Locked(func() { st.show(next) })
 		case KeyLeft, KeyBackspace:
 			if st.opts.OnBack != nil && len(st.query) == 0 {
 				if next := st.opts.OnBack(); next != nil {
