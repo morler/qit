@@ -228,13 +228,19 @@ func (a *Agent) summarize(ctx context.Context, opts compactOpts, keepsTail bool)
 	prompt := compactPrompt(a.conv.messages, opts.focus, keepsTail)
 	l := a.snapshot()
 	summarize := func(overflow bool) (llm.Message, llm.Usage, error) {
-		return a.withRetries(ctx, func() (llm.Message, llm.Usage, error, bool) {
-			msg, usage, err := l.provider.Stream(ctx, a.request(l, summaryRequest(a.conv.messages, prompt, overflow)), func(llm.Delta) {})
+		return a.withRetries(ctx, func(attempt int) (llm.Message, llm.Usage, error, bool) {
+			req := a.request(l, summaryRequest(a.conv.messages, prompt, overflow))
+			var unclipped []llm.Message
+			if overflow && l.session != nil {
+				unclipped = summaryRequest(a.conv.messages, prompt, false)
+			}
+			msg, usage, err := a.requestStream(ctx, l, req, requestCompaction, attempt, overflow, unclipped, func(llm.Delta) {})
 			return msg, usage, err, false
 		})
 	}
 	msg, usage, err := summarize(opts.overflow)
 	if err != nil && !opts.overflow && contextTooLong(err) {
+		a.recordUsage(usage)
 		msg, usage, err = summarize(true)
 	}
 	summary := strings.TrimSpace(msg.Text())
@@ -268,6 +274,9 @@ func (a *Agent) compact(ctx context.Context, opts compactOpts) error {
 	}
 	summary, usage, err := a.summarize(ctx, opts, len(tail) > 0)
 	if err != nil {
+		if usage.Request != nil && usage.Request.Outcome == "ok" {
+			usage.Request.Outcome = "invalid_summary"
+		}
 		a.recordUsage(usage)
 		a.ui.ToolDone("compact", false, "compaction failed")
 		return err

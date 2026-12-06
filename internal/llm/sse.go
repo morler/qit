@@ -92,6 +92,12 @@ func postStream(parent context.Context, url string, headers map[string]string, b
 	return resp, nil
 }
 
+type requestAttemptsKey struct{}
+
+func CountRequestAttempts(ctx context.Context, count *int) context.Context {
+	return context.WithValue(ctx, requestAttemptsKey{}, count)
+}
+
 func postStreamCtx(ctx context.Context, url string, headers map[string]string, body any) (*http.Response, error) {
 	if err := checkURL(url); err != nil {
 		return nil, err
@@ -107,6 +113,9 @@ func postStreamCtx(ctx context.Context, url string, headers map[string]string, b
 			if err := Sleep(ctx, max(wait, requestBackoff(attempt))); err != nil {
 				return nil, err
 			}
+		}
+		if count, ok := ctx.Value(requestAttemptsKey{}).(*int); ok {
+			(*count)++
 		}
 		resp, err := sendRequest(ctx, url, headers, payload)
 		if err == nil {

@@ -23,6 +23,7 @@ type cellReport struct {
 	out       strings.Builder
 	dropped   int
 	records   []llm.InnerCall
+	logOutput string
 	marks     []string
 	answers   []answer
 	images    []llm.Block
@@ -67,13 +68,32 @@ func (c *cell) result(end cellEnd, value, hint string) Result {
 		text = "(no output)"
 	}
 	isErr := failure != ""
+	shown := c.env.capText(text, cellOutLines, cellOutBytes)
 	return Result{
-		Text:    c.env.capText(text, cellOutLines, cellOutBytes),
-		IsError: isErr,
-		Images:  c.images,
-		Summary: c.summary(text, failure),
-		Calls:   c.records,
+		Text:     shown,
+		BuildLog: len(parts) == 1 && shown == text && c.isBuildLog(end, text),
+		IsError:  isErr,
+		Images:   c.images,
+		Summary:  c.summary(text, failure),
+		Calls:    c.records,
 	}
+}
+
+func (c *cell) isBuildLog(end cellEnd, text string) bool {
+	return c.logOutput != "" && text == c.logOutput && len(c.records) == 1 && c.records[0].Tool == "bash" && c.records[0].OK &&
+		end.err == nil && !end.stopped && !end.lateStop && c.late == 0 && c.dropped == 0 && len(c.extras) == 0 && len(c.images) == 0 && !looksLikeDiff(text)
+}
+
+func looksLikeDiff(text string) bool {
+	for line := range strings.SplitSeq(text, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "--- PASS:"), strings.HasPrefix(line, "--- SKIP:"):
+		case strings.HasPrefix(line, "diff "), strings.HasPrefix(line, "@@ "), strings.HasPrefix(line, "--- "), strings.HasPrefix(line, "+++ "), strings.HasPrefix(line, "*** "):
+			return true
+		}
+	}
+	return false
 }
 
 func (c *cell) failure(end cellEnd) string {

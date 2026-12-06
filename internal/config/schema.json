@@ -58,6 +58,11 @@
       "type": "string",
       "enum": ["5m", "1h"]
     },
+    "request_reduction": {
+      "description": "Try recoverable old Go test and build log reduction on the anthropic API after the prompt cache TTL has elapsed. Default: false.",
+      "type": "boolean",
+      "default": false
+    },
     "compact_at": {
       "$ref": "#/$defs/threshold",
       "description": "Compact the conversation when the context passes this: tokens (150000, \"150k\", \"1.5m\") or a share of the context window (\"80%\"). Default: 150k."

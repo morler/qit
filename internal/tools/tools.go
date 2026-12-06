@@ -23,15 +23,17 @@ import (
 )
 
 type Result struct {
-	Text    string
-	IsError bool
-	Images  []llm.Block
-	Summary string
-	Value   json.RawMessage
-	JS      func(vm *jsvm.VM) jsvm.Value
-	Denied  bool
-	Calls   []llm.InnerCall
-	raw     string
+	Text      string
+	IsError   bool
+	Images    []llm.Block
+	Summary   string
+	Value     json.RawMessage
+	JS        func(vm *jsvm.VM) jsvm.Value
+	Denied    bool
+	Calls     []llm.InnerCall
+	raw       string
+	logOutput string
+	BuildLog  bool
 }
 
 func errResult(format string, a ...any) Result {
@@ -194,7 +196,7 @@ func (t *Tool) runOne(ctx context.Context, env *Env, call llm.Block, ui UI) llm.
 	}
 	res := t.call(withCall(ctx, call.ID, ui), env, call, ui)
 	ui.ToolDone(call.ID, !res.IsError, DoneLine(label, res.Summary))
-	return llm.Block{Type: llm.BlockToolResult, ToolUseID: call.ID, Text: res.Text, IsError: res.IsError, Images: res.Images, Calls: res.Calls}
+	return llm.Block{Type: llm.BlockToolResult, ToolUseID: call.ID, Text: res.Text, IsError: res.IsError, Images: res.Images, Calls: res.Calls, BuildLog: res.BuildLog}
 }
 
 func (t *Tool) call(ctx context.Context, env *Env, call llm.Block, ui UI) (res Result) {
@@ -267,6 +269,7 @@ func callFunction(ctx context.Context, env *Env, f *Function, call llm.Block, ui
 func replaceOutput(res Result, u ToolOutput) Result {
 	raw := rawOutput(res, u.Output)
 	res.Text = u.Output
+	res.logOutput = ""
 	if u.IsError != nil {
 		res.IsError = *u.IsError
 	}

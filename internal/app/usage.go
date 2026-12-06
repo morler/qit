@@ -166,7 +166,11 @@ func eachUsage(path string, fn func(f usageFile, e usageLine, p pricedUsage)) er
 			model = e.Model
 		}
 		if u := e.Usage; u != nil && (u.Input > 0 || u.Output > 0 || u.Cost != nil) {
-			fn(file, e, pricedUsage{u: *u, model: model, longCache: file.long})
+			longCache := file.long
+			if u.Request != nil && u.Request.CacheTTL != "" {
+				longCache = u.Request.CacheTTL == "1h"
+			}
+			fn(file, e, pricedUsage{u: *u, model: model, longCache: longCache})
 		}
 	}
 	return sc.Err()

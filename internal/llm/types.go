@@ -39,6 +39,7 @@ type Block struct {
 	Height    int             `json:"height,omitempty"`
 	Source    string          `json:"source,omitempty"`
 	Calls     []InnerCall     `json:"calls,omitempty"`
+	BuildLog  bool            `json:"build_log,omitempty"`
 }
 
 type InnerCall struct {
@@ -111,11 +112,35 @@ type Request struct {
 }
 
 type Usage struct {
-	Input      int      `json:"input"`
-	Output     int      `json:"output"`
-	CacheRead  int      `json:"cache_read"`
-	CacheWrite int      `json:"cache_write"`
-	Cost       *float64 `json:"cost,omitempty"`
+	Input      int           `json:"input"`
+	Output     int           `json:"output"`
+	CacheRead  int           `json:"cache_read"`
+	CacheWrite int           `json:"cache_write"`
+	Cost       *float64      `json:"cost,omitempty"`
+	Request    *RequestUsage `json:"request,omitempty"`
+}
+
+type RequestUsage struct {
+	Kind                 string `json:"kind"`
+	Attempt              int    `json:"attempt"`
+	AfterOverflow        bool   `json:"after_overflow,omitempty"`
+	HTTPAttempts         int    `json:"http_attempts"`
+	API                  string `json:"api,omitempty"`
+	Provider             string `json:"provider,omitempty"`
+	ReasoningEffort      string `json:"reasoning_effort,omitempty"`
+	CacheTTL             string `json:"cache_ttl,omitempty"`
+	ToolResults          int    `json:"tool_results"`
+	ToolResultBytes      int    `json:"tool_result_bytes"`
+	EstimatedInputBefore int    `json:"estimated_input_before"`
+	EstimatedInputAfter  int    `json:"estimated_input_after"`
+	PrefixChange         string `json:"prefix_change"`
+	SharedPrefixTokens   int    `json:"shared_prefix_tokens"`
+	Reduction            string `json:"reduction"`
+	ReducedResults       int    `json:"reduced_results,omitempty"`
+	DeferredResults      int    `json:"deferred_results,omitempty"`
+	ArchiveFailures      int    `json:"archive_failures,omitempty"`
+	Outcome              string `json:"outcome"`
+	DurationMS           int64  `json:"duration_ms"`
 }
 
 const (

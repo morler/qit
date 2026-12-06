@@ -35,6 +35,10 @@ qit is the agent you are running in. Its settings are JSON files.
 
 `subagent_policy` is `off` by default, so only the model decides when to delegate. Set it to `proactive` to add a short, per-turn note that guides the model to call `subagent()` for independent exploration, searches, reviews and summaries, and to start several at once when they are unrelated. It never starts a subagent by itself and leaves small edits, connected conversation, turns that already delegated and requests not to delegate alone. `/config subagent_policy` switches it without saving; the config key saves it.
 
+## Request reduction
+
+`request_reduction` defaults to `false`. Set it globally or in an `anthropic` profile to try reducing old successful Go build and test output in model requests once the prompt cache TTL has elapsed. qit keeps the original session history and puts the full log in the session scratch directory for line-range reads. The session JSONL records request diagnostics under `usage.request`.
+
 ## Check your change
 
 Run `qit -check-config` (add `-config path.json` when relevant). It loads the config and every profile without calling any API, checks allowed values, and prints the file and key of the first problem.

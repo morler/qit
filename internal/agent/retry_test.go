@@ -93,7 +93,7 @@ func TestStreamRetryAttempts(t *testing.T) {
 		url, n := scriptedServer(t, c.script)
 		show := !c.hidden
 		a := New(Options{Config: config.Config{Model: "claude-haiku-5-5", MaxTokens: 10, ShowReasoning: &show}, Provider: llm.NewAnthropic(url, "k"), UI: nopDisplay{}, Headless: c.headless})
-		_, _, err := a.stream(context.Background())
+		_, _, err := a.stream(context.Background(), false)
 		llm.Sleep = old
 		if !c.check(err) || n.Load() != c.requests || len(slept) != c.sleeps {
 			t.Errorf("%s: %d requests, %d sleeps, err %v; want %d requests, %d sleeps", c.name, n.Load(), len(slept), err, c.requests, c.sleeps)
@@ -113,7 +113,7 @@ func TestStreamRetryKeepsOnlyTheSuccessfulAttempt(t *testing.T) {
 	})
 	show := false
 	a := New(Options{Config: config.Config{Model: "claude-haiku-5-5", MaxTokens: 10, ShowReasoning: &show}, Provider: llm.NewAnthropic(url, "k"), UI: nopDisplay{}})
-	msg, _, err := a.stream(context.Background())
+	msg, _, err := a.stream(context.Background(), false)
 	if err != nil || n.Load() != 2 || len(msg.Blocks) != 1 || msg.Text() != "hi" {
 		t.Fatalf("err %v, %d requests, blocks %+v", err, n.Load(), msg.Blocks)
 	}
@@ -138,7 +138,7 @@ func TestRetryAfterShownTextSaysItIsDiscarded(t *testing.T) {
 	})
 	ui := &infoDisplay{}
 	a := New(Options{Config: config.Config{Model: "claude-haiku-5-5", MaxTokens: 10}, Provider: llm.NewAnthropic(url, "k"), UI: ui})
-	msg, _, err := a.stream(context.Background())
+	msg, _, err := a.stream(context.Background(), false)
 	if err != nil || n.Load() != 2 || msg.Text() != "hi" {
 		t.Fatalf("err %v, %d requests, text %q", err, n.Load(), msg.Text())
 	}

@@ -65,15 +65,17 @@ type live struct {
 }
 
 type conversation struct {
-	messages     []llm.Message
-	tool         *tools.Tool
-	onStop       StopHook
-	announced    config.Mode
-	carry        []llm.Block
-	paused       bool
-	thrashAt     int
-	windowWarned bool
-	delegated    bool
+	messages      []llm.Message
+	tool          *tools.Tool
+	onStop        StopHook
+	announced     config.Mode
+	carry         []llm.Block
+	paused        bool
+	thrashAt      int
+	windowWarned  bool
+	delegated     bool
+	requestPrefix requestPrefix
+	reduction     requestReduction
 }
 
 func New(o Options) *Agent {
@@ -141,6 +143,8 @@ func (a *Agent) setSession(s *session.Session) {
 
 func (a *Agent) resetConversation(msgs []llm.Message) {
 	a.conv.messages = msgs
+	a.conv.requestPrefix = requestPrefix{}
+	a.conv.reduction = requestReduction{}
 	a.env.ForgetFiles()
 	a.conv.announced, a.conv.carry = config.ModeYolo, nil
 	a.conv.paused, a.conv.thrashAt, a.conv.delegated = false, 0, false
@@ -472,13 +476,14 @@ func (a *Agent) Turn(ctx context.Context, blocks []llm.Block) (string, TurnStats
 		}
 		t.compactMidTurn(ctx, a)
 		a.evictImages()
-		msg, usage, err := a.stream(ctx)
+		msg, usage, err := a.stream(ctx, t.afterOverflow)
+		t.afterOverflow = false
 		a.ui.EndBlock()
-		if t.retryOverflow(ctx, a, err) {
-			continue
-		}
 		if err != nil {
 			a.recordUsage(usage)
+			if t.retryOverflow(ctx, a, err) {
+				continue
+			}
 			if ctx.Err() != nil {
 				a.appendMsg(llm.Message{Role: llm.RoleUser, Blocks: []llm.Block{{Type: llm.BlockText, Text: llm.Interrupted}}}, nil)
 				return "", stats, context.Canceled
@@ -508,6 +513,7 @@ func (a *Agent) Turn(ctx context.Context, blocks []llm.Block) (string, TurnStats
 type turnState struct {
 	compactFailed   bool
 	overflowRetried bool
+	afterOverflow   bool
 	nudged          bool
 	stopActive      bool
 }
@@ -546,6 +552,7 @@ func (t *turnState) retryOverflow(ctx context.Context, a *Agent, err error) bool
 	a.ui.Info("context too long for the model; compacting and retrying")
 	cerr := a.compact(ctx, compactOpts{midTurn: true, overflow: true})
 	if cerr == nil {
+		t.afterOverflow = true
 		return true
 	}
 	a.ui.Error("compaction failed: " + cerr.Error())
@@ -611,7 +618,7 @@ func (a *Agent) addTurnNotes(blocks []llm.Block) ([]llm.Block, func()) {
 
 func (a *Agent) recordUsage(u llm.Usage) {
 	l := a.snapshot()
-	if l.session == nil || (u.Input == 0 && u.Output == 0 && u.Cost == nil) {
+	if l.session == nil || (u.Input == 0 && u.Output == 0 && u.Cost == nil && u.Request == nil) {
 		return
 	}
 	if err := l.session.Usage(l.cfg.Model, &u); err != nil {
@@ -727,21 +734,21 @@ func streamBackoff(attempt int) time.Duration {
 	return time.Duration(2<<attempt) * time.Second
 }
 
-func (a *Agent) stream(ctx context.Context) (llm.Message, llm.Usage, error) {
-	return a.withRetries(ctx, func() (llm.Message, llm.Usage, error, bool) {
+func (a *Agent) stream(ctx context.Context, afterOverflow bool) (llm.Message, llm.Usage, error) {
+	return a.withRetries(ctx, func(attempt int) (llm.Message, llm.Usage, error, bool) {
 		shown := false
 		l := a.snapshot()
 		show := l.cfg.ShowReasoningOn()
-		msg, usage, err := l.provider.Stream(ctx, a.request(l, a.conv.messages), func(d llm.Delta) {
+		msg, usage, err := a.requestStream(ctx, l, a.request(l, a.conv.messages), requestTurn, attempt, afterOverflow, nil, func(d llm.Delta) {
 			shown = a.onDelta(d, show) || shown
 		})
 		return msg, usage, err, shown
 	})
 }
 
-func (a *Agent) withRetries(ctx context.Context, call func() (llm.Message, llm.Usage, error, bool)) (llm.Message, llm.Usage, error) {
+func (a *Agent) withRetries(ctx context.Context, call func(int) (llm.Message, llm.Usage, error, bool)) (llm.Message, llm.Usage, error) {
 	for attempt := 0; ; attempt++ {
-		msg, usage, err, shown := call()
+		msg, usage, err, shown := call(attempt + 1)
 		if err == nil || attempt == streamAttempts-1 || ctx.Err() != nil || !llm.Retryable(err) || contextTooLong(err) {
 			return msg, usage, err
 		}

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/paul-nameless/qit/internal/jsvm"
 	"github.com/paul-nameless/qit/internal/proc"
@@ -278,7 +279,30 @@ func runBash(ctx context.Context, env *Env, in json.RawMessage, progress func(st
 	if env.project() {
 		run.output = projectHint(run.output)
 	}
-	return run.value()
+	res := run.value()
+	if !res.IsError && !run.timedOut && !run.truncated && utf8.ValidString(run.output) && isGoTestOrBuild(a.Command) {
+		res.logOutput = run.output
+	}
+	return res
+}
+
+func isGoTestOrBuild(command string) bool {
+	for _, c := range command {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ./_-+=,", c) {
+			return false
+		}
+	}
+	fields := strings.Fields(command)
+	if len(fields) < 2 || fields[0] != "go" || (fields[1] != "test" && fields[1] != "build") {
+		return false
+	}
+	for _, field := range fields[2:] {
+		flag, _, _ := strings.Cut(field, "=")
+		if flag == "-exec" || flag == "--exec" || flag == "-toolexec" || flag == "--toolexec" {
+			return false
+		}
+	}
+	return true
 }
 
 type bashRun struct {

@@ -455,6 +455,7 @@ func (c *cell) record(o outcome, p *pendingCall) {
 		return
 	}
 	c.records = append(c.records, o.record)
+	c.logOutput = o.res.logOutput
 	mark := "✓ "
 	if o.res.IsError {
 		mark = "✗ "

@@ -174,7 +174,7 @@ func TestUsageReport(t *testing.T) {
 	writeUsageFile(t, main, `{"type":"meta","kind":"interactive","cwd":"`+alpha+`","model":"google/gemini-x"}`,
 		usageEntry(now.Add(-time.Hour), "", reported),
 		usageAt("compaction", now.Add(-2*time.Hour), "claude-x", llm.Usage{Input: 1_000_000, CacheWrite: 500_000}),
-		usageAt("usage", now.Add(-2*time.Hour), "claude-x", llm.Usage{}),
+		usageAt("usage", now.Add(-2*time.Hour), "claude-x", llm.Usage{Request: &llm.RequestUsage{Kind: "compaction", Outcome: "overflow"}}),
 		usageEntry(now.Add(-4*time.Hour), "qwen-x", llm.Usage{Input: 100, Output: 10}))
 	writeUsageFile(t, filepath.Join(real, "alpha", "subagents", "c1.jsonl"), `{"type":"meta","kind":"headless","cwd":"`+alpha+`","parent_session":"s1"}`,
 		usageEntry(now.Add(-time.Hour), "claude-x", llm.Usage{Input: 1_000_000}))
@@ -223,6 +223,20 @@ of which subagents (1) · **~$4.00** · 1 request · input 1M (0% cached) · out
 	cancel()
 	if _, err := usageReport(ctx, usageOptions{root: root, now: now, book: b}); err == nil {
 		t.Error("a cancelled report should stop")
+	}
+}
+
+func TestUsagePricesRecordedCacheTTL(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	now := time.Now()
+	u := llm.Usage{Input: 1_000_000, CacheWrite: 1_000_000}
+	legacy := usageEntry(now, "claude-x", u)
+	u.Request = &llm.RequestUsage{CacheTTL: "5m"}
+	writeUsageFile(t, path, `{"type":"meta","kind":"interactive"}`, legacy, usageEntry(now, "claude-x", u))
+	s, err := fileSpend(path, testBook(t))
+	if err != nil || s.estimated != 13 {
+		t.Fatalf("expected legacy 1-hour write ($8) and recorded 5-minute write ($5), got %+v, %v", s, err)
 	}
 }
 

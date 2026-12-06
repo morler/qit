@@ -56,6 +56,7 @@ type Config struct {
 	MaxTokens        int               `json:"max_tokens"`
 	CacheControl     *bool             `json:"cache_control"`
 	CacheTTL         string            `json:"cache_ttl"`
+	RequestReduction bool              `json:"request_reduction"`
 	CompactAt        Threshold         `json:"compact_at"`
 	CompactIdleAt    Threshold         `json:"compact_idle_at"`
 	ContextWindow    Tokens            `json:"context_window"`
