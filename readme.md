@@ -127,7 +127,7 @@ Whenever qit needs you to pick something, it opens its built-in picker: type to 
 | You press | You get |
 |---|---|
 | `/` on an empty line | command menu: commands and skills with descriptions |
-| `@` | file browser: every entry of a folder, folders first; Enter opens a folder, left (or backspace on an empty filter) goes up, tab picks the folder itself |
+| `@` | file browser: every entry of a folder, folders first; type a path ending in `/` to jump to it, Enter opens a folder, left (or backspace on an empty filter) goes up, tab picks the folder itself |
 | ctrl+r | prompt history, newest first |
 | `/resume`, `qit -r` | sessions, searchable by their first message |
 

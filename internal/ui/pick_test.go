@@ -148,6 +148,29 @@ func TestPickStaysOpenAndNavigates(t *testing.T) {
 	}
 }
 
+func TestPickFilterQueryNavigates(t *testing.T) {
+	seen := []string{}
+	keys := append(typed("sub/"), Key{Kind: KeyEnter})
+	e := pickEditor(t, keys...)
+	go func() {
+		for _, k := range keys {
+			e.T.Keys <- k
+		}
+	}()
+	i, ok, _ := e.Pick(PickList{Prompt: "@ ", Items: items("a.txt", "sub/")}, PickOptions{
+		OnFilter: func(q string) *PickList {
+			seen = append(seen, q)
+			if q == "sub/" {
+				return &PickList{Prompt: "@ sub/", Items: items("inner")}
+			}
+			return nil
+		},
+	})
+	if !ok || i != 0 || strings.Join(seen, ",") != "s,su,sub,sub/" {
+		t.Errorf("got %d %v, seen %q", i, ok, seen)
+	}
+}
+
 func TestPickFrame(t *testing.T) {
 	p := &Printer{TTY: false}
 	st := &pickState{}

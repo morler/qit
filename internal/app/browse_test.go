@@ -16,10 +16,11 @@ func keyEditor(t *testing.T, keys ...ui.Key) *ui.Editor {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.Close() })
-	term := &ui.Terminal{Keys: make(chan ui.Key, len(keys))}
+	term := &ui.Terminal{Keys: make(chan ui.Key, len(keys)+1)}
 	for _, k := range keys {
 		term.Keys <- k
 	}
+	term.Keys <- ui.Key{Kind: ui.KeyEOF}
 	return ui.NewEditor(term, ui.NewPrinter(f), "")
 }
 
@@ -55,6 +56,62 @@ func TestReadDirListsEverythingFoldersFirst(t *testing.T) {
 	}
 	if got := strings.Join(names, ","); got != "b dir/,link/,sub/,.hidden,a.txt" {
 		t.Errorf("got %s", got)
+	}
+}
+
+func TestBrowseFilesPathQuery(t *testing.T) {
+	dir := browseTree(t)
+	tab := ui.Key{Kind: ui.KeyTab}
+	// typing a folder path navigates into it; Tab then picks the first entry
+	got, ok := browseFiles(keyEditor(t, append(runes("sub/"), tab)...), dir)
+	if !ok || got != "sub/x.go" {
+		t.Errorf("typed folder path: got %q %v, want sub/x.go", got, ok)
+	}
+}
+
+func TestBrowseFilesPathQueryDotSegments(t *testing.T) {
+	dir := browseTree(t)
+	tab := ui.Key{Kind: ui.KeyTab}
+	got, ok := browseFiles(keyEditor(t, append(runes("./sub/./"), tab)...), dir)
+	if !ok || got != "sub/x.go" {
+		t.Errorf("dot segments: got %q %v, want sub/x.go", got, ok)
+	}
+}
+
+func TestBrowseResolve(t *testing.T) {
+	dir := browseTree(t)
+	// resolve is a closure inside browseFiles; test it indirectly via browseFiles
+	// but also verify the path resolution logic directly
+	sub := filepath.Join(dir, "sub")
+	if !isBrowseDir(sub) {
+		t.Fatal("sub should be a dir")
+	}
+	if isBrowseDir(filepath.Join(dir, "nope")) {
+		t.Error("nope should not be a dir")
+	}
+	if isBrowseDir(filepath.Join(dir, "a.txt")) {
+		t.Error("a.txt is not a dir")
+	}
+	// filepath.Join cleans dot segments
+	if got := filepath.Join(dir, "./sub/."); got != sub {
+		t.Errorf("Join cleaning: %q != %q", got, sub)
+	}
+}
+
+func TestBrowseFilesPathQueryNoPick(t *testing.T) {
+	dir := browseTree(t)
+	esc := ui.Key{Kind: ui.KeyEsc}
+	// Esc cancels after a path filter was typed
+	if _, ok := browseFiles(keyEditor(t, append(runes("sub/"), esc)...), dir); ok {
+		t.Error("esc should cancel")
+	}
+	// a file path with trailing slash is not a directory; OnFilter returns nil, list stays
+	if _, ok := browseFiles(keyEditor(t, append(runes("a.txt/"), esc)...), dir); ok {
+		t.Error("esc after file path should cancel")
+	}
+	// a missing folder does not navigate; Esc cancels
+	if _, ok := browseFiles(keyEditor(t, append(runes("nope/"), esc)...), dir); ok {
+		t.Error("esc after missing folder should cancel")
 	}
 }
 

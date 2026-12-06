@@ -23,6 +23,7 @@ type PickOptions struct {
 	SearchDesc bool
 	OnPick     func(i int) *PickList
 	OnBack     func() *PickList
+	OnFilter   func(q string) *PickList
 	OnErase    func()
 }
 
@@ -91,6 +92,12 @@ func (e *Editor) Pick(list PickList, opts PickOptions) (i int, ok, completed boo
 			fallthrough
 		default:
 			e.P.Locked(func() { st.key(k) })
+			if st.opts.OnFilter != nil {
+				if list := st.opts.OnFilter(string(st.query)); list != nil {
+					st.query = nil
+					st.show(list)
+				}
+			}
 		}
 		e.P.RenderPrompt()
 	}

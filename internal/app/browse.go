@@ -13,30 +13,41 @@ import (
 const browseDirTimeout = 2 * time.Second
 
 func browseFiles(ed *ui.Editor, cwd string) (string, bool) {
-	dir := cwd
 	var items []ui.PickItem
-	list := func() *ui.PickList {
-		items = readDir(dir, browseDirTimeout)
-		prompt := "@ "
-		if rel := relPath(cwd, dir); rel != "." {
-			prompt += strings.TrimSuffix(rel, "/") + "/"
+	dir := cwd
+	list := func(d string) *ui.PickList {
+		dir = d
+		items = readDir(d, browseDirTimeout)
+		prefix := "@ "
+		if rel := relPath(cwd, d); rel != "." {
+			prefix += strings.TrimSuffix(rel, "/") + "/"
 		}
-		return &ui.PickList{Prompt: prompt, Items: items}
+		return &ui.PickList{Prompt: prefix, Items: items}
 	}
-	i, ok, _ := ed.Pick(*list(), ui.PickOptions{
+	resolve := func(q string) *ui.PickList {
+		q = strings.TrimSpace(strings.TrimLeft(q, "@"))
+		if q == "" || !strings.HasSuffix(q, "/") {
+			return nil
+		}
+		p := filepath.Join(dir, strings.TrimSuffix(q, "/"))
+		if !isBrowseDir(p) {
+			return nil
+		}
+		return list(p)
+	}
+	i, ok, _ := ed.Pick(*list(cwd), ui.PickOptions{
+		OnFilter: resolve,
 		OnPick: func(i int) *ui.PickList {
 			if !strings.HasSuffix(items[i].Name, "/") {
 				return nil
 			}
-			dir = filepath.Join(dir, items[i].Name)
-			return list()
+			return list(filepath.Join(dir, items[i].Name))
 		},
 		OnBack: func() *ui.PickList {
 			if filepath.Dir(dir) == dir {
 				return nil
 			}
-			dir = filepath.Dir(dir)
-			return list()
+			return list(filepath.Dir(dir))
 		},
 	})
 	if !ok {
@@ -71,6 +82,11 @@ func readDir(dir string, timeout time.Duration) []ui.PickItem {
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Color != "" && items[j].Color == "" })
 	return items
+}
+
+func isBrowseDir(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
 }
 
 func isDirEntry(dir string, de os.DirEntry) bool {
