@@ -952,6 +952,17 @@ func TestCellBashTruncated(t *testing.T) {
 	k := newCellKit(t)
 	k.want(`const r = await bash("seq 1 300000"); [r.truncated, r.output.includes("bytes dropped")].join(" ")`, "true true")
 	k.want(`(await bash("seq 1 3")).truncated`, "false")
+	res := k.cell(`const r = await bash("seq 1 300000"); r.middle`)
+	middle, err := os.ReadFile(strings.Trim(res.Text, "\""))
+	if err != nil {
+		t.Fatalf("middle %q not readable: %v", res.Text, err)
+	}
+	if len(middle) < 1000 {
+		t.Errorf("middle file holds %d bytes", len(middle))
+	}
+	if got := k.cell(`(await bash("seq 1 3")).middle`); strings.Contains(got.Text, ".txt") {
+		t.Errorf("output that fit still carries a middle: %q", got.Text)
+	}
 }
 
 func TestCellRedeclaredFunctions(t *testing.T) {

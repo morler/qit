@@ -39,7 +39,7 @@ func Bash() *Function {
 			Params:   []string{"command"},
 			Required: 1,
 			Options:  []string{"timeout", "background"},
-			Doc:      fmt.Sprintf("bash(command, {timeout, background}) → {output, exit_code, timed_out, truncated} — stdin is empty, output is stdout+stderr combined; never throws on a non-zero exit. output keeps the first and last %d KB; truncated is true when the middle was dropped, and the output then names the file holding that middle. timeout in seconds: max %d, default the user's bash_timeout (%d unless changed). {background: true} starts a job (long builds and test runs, servers, watchers) and returns at once with a string naming the job id and its output file; its timeout defaults to %d (max %d), so give servers a timeout long enough for the work. When it exits or times out you get a message with its status and output tail (an exit after you answered starts a new turn), so don't poll or sleep for it. Stop a job you no longer need with jobs({kill: N}); a headless run (qit -q, subagents) waits for running jobs before it ends.", keepBytes>>10, maxBashTimeout, defaultBashTimeout, defaultJobTimeout, maxJobTimeout),
+			Doc:      fmt.Sprintf("bash(command, {timeout, background}) → {output, exit_code, timed_out, truncated} — stdin is empty, output is stdout+stderr combined; never throws on a non-zero exit. output keeps the first and last %d KB; truncated is true when the middle was dropped, and middle then names the file holding that middle. timeout in seconds: max %d, default the user's bash_timeout (%d unless changed). {background: true} starts a job (long builds and test runs, servers, watchers) and returns at once with a string naming the job id and its output file; its timeout defaults to %d (max %d), so give servers a timeout long enough for the work. When it exits or times out you get a message with its status and output tail (an exit after you answered starts a new turn), so don't poll or sleep for it. Stop a job you no longer need with jobs({kill: N}); a headless run (qit -q, subagents) waits for running jobs before it ends.", keepBytes>>10, maxBashTimeout, defaultBashTimeout, defaultJobTimeout, maxJobTimeout),
 		},
 	}
 }
@@ -147,6 +147,19 @@ func (w *progressWriter) truncated() bool {
 	defer w.mu.Unlock()
 	w.trim()
 	return w.dropped > 0
+}
+
+// middlePath is the file holding the dropped middle. It rides the result's last
+// key because the cell's output cap cuts the middle of the output text, where
+// the marker inside it would be lost.
+func (w *progressWriter) middlePath() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.trim()
+	if w.dropped == 0 {
+		return ""
+	}
+	return w.midPath
 }
 
 func bashTimeout(requested, configured int) int {
@@ -353,6 +366,7 @@ type bashRun struct {
 	timedOut    bool
 	interrupted bool
 	truncated   bool
+	middle      string
 }
 
 func execBash(ctx context.Context, env *Env, a bashArgs, progress func(string)) (bashRun, error) {
@@ -366,7 +380,7 @@ func execBash(ctx context.Context, env *Env, a bashArgs, progress func(string)) 
 	cmd.Stdout = out
 	cmd.Stderr = out
 	runErr := cmd.Run()
-	run := bashRun{output: strings.TrimRight(out.String(), "\n"), timeout: timeout, truncated: out.truncated()}
+	run := bashRun{output: strings.TrimRight(out.String(), "\n"), timeout: timeout, truncated: out.truncated(), middle: out.middlePath()}
 	var exitErr *exec.ExitError
 	switch {
 	case runErr == nil:
@@ -430,8 +444,7 @@ func (r bashRun) value() Result {
 }
 
 func (r bashRun) jsObject(vm *jsvm.VM) jsvm.Value {
-	obj := vm.NewObject()
-	for _, p := range []struct {
+	fields := []struct {
 		key string
 		v   jsvm.Value
 	}{
@@ -439,7 +452,15 @@ func (r bashRun) jsObject(vm *jsvm.VM) jsvm.Value {
 		{"exit_code", jsvm.Number(float64(r.code))},
 		{"timed_out", jsvm.Bool(r.timedOut)},
 		{"truncated", jsvm.Bool(r.truncated)},
-	} {
+	}
+	if r.middle != "" {
+		fields = append(fields, struct {
+			key string
+			v   jsvm.Value
+		}{"middle", jsvm.Str(r.middle)})
+	}
+	obj := vm.NewObject()
+	for _, p := range fields {
 		_ = vm.SetProp(obj, p.key, p.v)
 	}
 	return obj
