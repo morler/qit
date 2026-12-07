@@ -5,6 +5,9 @@ status: closed
 priority: high
 labels:
     - enhancement
+relations:
+    related-to:
+        - 25
 created: "2026-12-06"
 updated: "2026-12-07"
 closed: "2026-12-07"
