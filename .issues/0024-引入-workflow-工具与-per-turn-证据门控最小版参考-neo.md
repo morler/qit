@@ -1,11 +1,12 @@
 ---
 id: 24
 title: 引入 workflow 工具与 per-turn 证据门控（最小版，参考 neo）
-status: in-progress
+status: closed
 priority: medium
 labels: []
 created: "2026-12-07"
 updated: "2026-12-07"
+closed: "2026-12-07"
 ---
 
 背景：参考 ../harness/neo 的可见性工作流实现（internal/workflow，189 行工具 + TUI 聚合块 + per-turn 证据门控），讨论后结论如下。
