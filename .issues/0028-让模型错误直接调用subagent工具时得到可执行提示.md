@@ -1,13 +1,14 @@
 ---
 id: 28
 title: 让模型错误直接调用subagent工具时得到可执行提示
-status: open
+status: closed
 priority: high
 labels:
     - bug
     - subagent
 created: "2026-12-07"
 updated: "2026-12-07"
+closed: "2026-12-07"
 ---
 
 ## 现象

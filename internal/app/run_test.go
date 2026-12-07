@@ -39,6 +39,28 @@ func devNullPrinter(t *testing.T) *ui.Printer {
 	return ui.NewPrinter(f)
 }
 
+type nopUITest struct{}
+
+func (nopUITest) ToolStart(string, string)      {}
+func (nopUITest) ToolProgress(string, string)   {}
+func (nopUITest) ToolDone(string, bool, string) {}
+
+func TestSubagentProcessHasNoNestedSubagentFunction(t *testing.T) {
+	t.Parallel()
+	display := devNullPrinter(t)
+	_, runner := buildAgent(config.Config{Model: "m"}, options{}, t.TempDir(), nopProvider{}, display, true, true)
+	if runner != nil {
+		t.Fatal("a subagent got a subagent runner")
+	}
+	tool := tools.Run(tools.Read(), tools.Write(), tools.Edit(), tools.Bash(), tools.JobsFunc(), tools.Workflow())
+	res := tool.Execute(context.Background(), &tools.Env{Cwd: t.TempDir()}, []llm.Block{
+		{ID: "1", Name: "subagent", Input: json.RawMessage(`{"prompt":"x"}`)},
+	}, nopUITest{})
+	if !strings.Contains(res[0].Text, "subagents are not available in this process") {
+		t.Errorf("nested subagent hint: %q", res[0].Text)
+	}
+}
+
 func TestReadOnlyWiring(t *testing.T) {
 	display := devNullPrinter(t)
 	a, runner := buildAgent(config.Config{Model: "m"}, options{}, t.TempDir(), nopProvider{}, display, true, false)

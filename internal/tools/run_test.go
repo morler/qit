@@ -612,8 +612,33 @@ func TestRunReplaceAndHint(t *testing.T) {
 		{ID: "1", Name: "edit", Input: json.RawMessage(`{}`)},
 		{ID: "2", Name: "nope", Input: json.RawMessage(`{}`)},
 	}, nopUI{})
-	if res[0].Text != `unknown tool "edit": call await edit(...) inside run` || res[1].Text != `unknown tool "nope"` {
-		t.Errorf("hints: %q %q", res[0].Text, res[1].Text)
+	if !strings.Contains(res[0].Text, `qit exposes only the run tool`) || !strings.Contains(res[0].Text, `await edit("file.txt", "old", "new")`) || !strings.Contains(res[0].Text, "returns a promise") {
+		t.Errorf("edit hint: %q", res[0].Text)
+	}
+	if res[1].Text != `unknown tool "nope"` {
+		t.Errorf("unknown hint: %q", res[1].Text)
+	}
+	res = r.Execute(context.Background(), &Env{Cwd: t.TempDir(), Subagent: func(context.Context, SubagentTask, func(string)) (string, error) { return "ok", nil }}, []llm.Block{
+		{ID: "3", Name: "subagent", Input: json.RawMessage(`{"prompt":"x"}`)},
+	}, nopUI{})
+	if !strings.Contains(res[0].Text, `await subagent("调研 ...")`) || !strings.Contains(res[0].Text, "returns a promise") {
+		t.Errorf("subagent hint: %q", res[0].Text)
+	}
+	res = r.Execute(context.Background(), &Env{Cwd: t.TempDir(), Subagent: nil}, []llm.Block{
+		{ID: "4", Name: "subagent", Input: json.RawMessage(`{"prompt":"x"}`)},
+	}, nopUI{})
+	if !strings.Contains(res[0].Text, "subagents are not available in this process") || strings.Contains(res[0].Text, "JavaScript function") {
+		t.Errorf("subagent unavailable hint: %q", res[0].Text)
+	}
+	res = r.Execute(context.Background(), &Env{Cwd: t.TempDir(), Subagent: func(context.Context, SubagentTask, func(string)) (string, error) { return "ok", nil }}, []llm.Block{
+		{ID: "5", Name: "subagent", Input: json.RawMessage(`{"prompt":"x"}`)},
+	}, nopUI{})
+	if !strings.Contains(res[0].Text, `await subagent("调研 ...")`) {
+		t.Errorf("subagent hint with Subagent available: %q", res[0].Text)
+	}
+	k := newCellKit(t, sub("m1"))
+	if got := k.cell(`try { await subagent("x") } catch (e) { return e.message }`).Text; !strings.Contains(got, "subagents are not available in this process") {
+		t.Errorf("inner subagent hint: %q", got)
 	}
 	a, _ := json.Marshal(build().Def)
 	b, _ := json.Marshal(build().Def)

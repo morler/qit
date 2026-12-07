@@ -74,7 +74,7 @@ func Subagent(choices []config.SubagentChoice) *Function {
 				return errResult("prompt is required")
 			}
 			if env.Subagent == nil {
-				return errResult("subagents are not available here")
+				return errResult("subagents are not available in this process. A subagent cannot start another subagent, and -no-tools has no tools at all; continue the work here with run code.")
 			}
 			i := 0
 			if a.Profile != "" {

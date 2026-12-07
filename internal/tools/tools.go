@@ -49,6 +49,31 @@ func deniedResult(format string, a ...any) Result {
 	return res
 }
 
+func exampleArgs(name string) string {
+	switch name {
+	case "subagent":
+		return `await subagent("调研 ...")`
+	case "bash":
+		return `await bash("go test ./...")`
+	case "read":
+		return `await read("go.mod")`
+	case "write":
+		return `await write("notes.txt", "内容")`
+	case "edit":
+		return `await edit("file.txt", "old", "new")`
+	case "jobs":
+		return `await jobs()`
+	case "workflow":
+		return `await workflow("create", {items: [{id: "step", text: "..."}]})`
+	case "tool_search":
+		return `await tool_search("issue")`
+	case "mcp":
+		return `await mcp("server", "tool", {})`
+	default:
+		return "await " + name + "(...)"
+	}
+}
+
 type HookCall struct {
 	ID    string
 	Tool  string
@@ -217,8 +242,11 @@ func (t *Tool) call(ctx context.Context, env *Env, call llm.Block, ui UI) (res R
 	case ctx.Err() != nil:
 		return errResult("interrupted by user")
 	case call.Name != t.Def.Name:
+		if env.Subagent == nil && call.Name == "subagent" {
+			return errResult("subagents are not available in this process. A subagent cannot start another subagent, and -no-tools has no tools at all; continue the work here with run code.")
+		}
 		if f := t.r.funcs[call.Name]; f != nil {
-			return errResult("unknown tool %q: call await %s(...) inside %s", call.Name, f.Code.Name, t.Def.Name)
+			return errResult("qit exposes only the %s tool; %s is a JavaScript function inside it. Call it with await %s(...) in run code, not as an independent tool.\nMinimal example: %s\nAlways await %s: it returns a promise, not a tool result.", t.Def.Name, call.Name, f.Code.Name, exampleArgs(call.Name), call.Name)
 		}
 		return errResult("unknown tool %q", call.Name)
 	case llm.InvalidArgs(call.Input):

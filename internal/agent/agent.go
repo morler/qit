@@ -230,7 +230,11 @@ func (a *Agent) execute(ctx context.Context, calls []llm.Block) []llm.Block {
 	}
 	out := make([]llm.Block, len(calls))
 	for i, c := range calls {
-		out[i] = llm.Block{Type: llm.BlockToolResult, ToolUseID: c.ID, Text: fmt.Sprintf("unknown tool %q", c.Name), IsError: true}
+		text := fmt.Sprintf("unknown tool %q", c.Name)
+		if c.Name == "subagent" {
+			text = "subagents are not available in this process. -no-tools has no tools at all; answer from the prompt and input alone."
+		}
+		out[i] = llm.Block{Type: llm.BlockToolResult, ToolUseID: c.ID, Text: text, IsError: true}
 	}
 	return out
 }

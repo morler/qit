@@ -520,6 +520,29 @@ func TestCompactionRetriesATransientFailure(t *testing.T) {
 	}
 }
 
+func TestNoToolsUnknownSubagentToolHint(t *testing.T) {
+	t.Parallel()
+	p := &llmtest.Provider{Reply: llmtest.Steps(reply(llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{
+		{Type: llm.BlockToolUse, ID: "1", Name: "subagent", Input: json.RawMessage(`{"prompt":"x"}`)},
+	}}), reply(llmtest.Text("done")))}
+	o := agentOptions(t, p, nopDisplay{})
+	o.Tool, o.Headless = nil, true
+	a := New(o)
+	if _, _, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: "hi"}}); err != nil {
+		t.Fatal(err)
+	}
+	last := lastOf(p.Request(len(p.Requests()) - 1))
+	found := false
+	for _, b := range last.Blocks {
+		if strings.Contains(b.Text, "subagents are not available in this process") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no-tools subagent hint: %+v", last.Blocks)
+	}
+}
+
 func TestNoToolsOverflowFailsWithoutCompacting(t *testing.T) {
 	t.Parallel()
 	p := &llmtest.Provider{Reply: llmtest.Steps(overflow, reply(llmtest.Text("SUMMARY")))}
