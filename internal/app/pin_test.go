@@ -36,6 +36,37 @@ const (
 		"data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
 )
 
+// TestFixedFloorStaysUnderBudget pins the size of what every request pays: the
+// cached static system block plus the tool descriptions. Growth here is silent
+// cost on every turn, so it fails the build and asks for a review.
+const floorBudget = 12000
+
+func TestFixedFloorStaysUnderBudget(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("testdata", "request-anthropic.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req struct {
+		System []struct {
+			Text         string `json:"text"`
+			CacheControl any    `json:"cache_control"`
+		} `json:"system"`
+		Tools json.RawMessage `json:"tools"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		t.Fatal(err)
+	}
+	floor := len(req.Tools)
+	for _, block := range req.System {
+		if block.CacheControl != nil {
+			floor += len(block.Text)
+		}
+	}
+	if floor > floorBudget {
+		t.Errorf("fixed floor is %d bytes, budget is %d: trim the prompt or the tool docs, or raise the budget on purpose", floor, floorBudget)
+	}
+}
+
 func pinServer(t *testing.T, reply string, bodies *[][]byte) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)

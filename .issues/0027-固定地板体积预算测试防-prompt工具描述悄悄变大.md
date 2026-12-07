@@ -1,12 +1,13 @@
 ---
 id: 27
 title: 固定地板体积预算测试（防 prompt/工具描述悄悄变大）
-status: open
+status: closed
 priority: low
 labels:
     - enhancement
 created: "2026-12-07"
 updated: "2026-12-07"
+closed: "2026-12-07"
 ---
 
 背景：qit 用 `TestRequestBodiesPinned` 钉住了请求字节的**稳定性**，但没有钉住**体积**。系统提示、技能目录、工具描述的增长不会被任何测试拦下，而是每一轮悄悄付费。neo 在 `cmd/neo/performance_test.go` 卡了四道字节门（核心 prompt 1,400 / chat prompt 3,000 / 固定地板 8,500，实测 8,259 B ≈ 2,065 tok / 开 script 10,000），并把同一组数字抄进文档，让门禁与文档不会各自漂移。
