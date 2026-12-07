@@ -30,6 +30,29 @@ type cellKit struct {
 	tick atomic.Int32
 }
 
+func TestRepeatCallNote(t *testing.T) {
+	t.Parallel()
+	k := newCellKit(t)
+	code := "await tick(1)"
+	for n := range 12 {
+		got := k.cell(code).Text
+		if want := n + 1; slices.Contains(repeatNotes, want) {
+			if !strings.Contains(got, fmt.Sprintf("has now run %d times this turn", want)) {
+				t.Errorf("call %d got no nudge: %q", want, got)
+			}
+		} else if strings.Contains(got, "times this turn") {
+			t.Errorf("call %d got a nudge it should not have: %q", n+1, got)
+		}
+	}
+	if got := k.cell("await tick(2)").Text; strings.Contains(got, "times this turn") {
+		t.Errorf("a different input counted as a repeat: %q", got)
+	}
+	k.env.NewTurn()
+	if got := k.cell(code).Text; strings.Contains(got, "times this turn") {
+		t.Errorf("the turn boundary did not clear the counter: %q", got)
+	}
+}
+
 func newCellKit(t *testing.T, extra ...*Function) *cellKit {
 	k := &cellKit{t: t, dir: t.TempDir(), ctx: context.Background()}
 	k.env = &Env{Cwd: k.dir, SpillDir: t.TempDir()}
@@ -69,9 +92,21 @@ func (k *cellKit) second(d time.Duration) {
 func (k *cellKit) want(code, want string) {
 	k.t.Helper()
 	res := k.cell(code)
-	if res.IsError || res.Text != want {
+	if res.IsError || withoutNudges(res.Text) != want {
 		k.t.Errorf("cell %q:\ngot  %q (error=%v)\nwant %q", code, res.Text, res.IsError, want)
 	}
+}
+
+// withoutNudges drops the repetition nudges, which only appear when the same call
+// repeats inside one turn and are asserted by TestRepeatCallNote.
+func withoutNudges(text string) string {
+	keep := make([]string, 0, 8)
+	for line := range strings.SplitSeq(text, "\n") {
+		if !strings.Contains(line, "times this turn") {
+			keep = append(keep, line)
+		}
+	}
+	return strings.Join(keep, "\n")
 }
 
 func (k *cellKit) wantErr(code string, parts ...string) Result {

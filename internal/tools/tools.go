@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -85,6 +86,8 @@ type Env struct {
 	PreHook     Hook
 	PostHook    PostHook
 	evidence    atomic.Bool
+	repMu       sync.Mutex
+	repeats     map[string]int
 	wfMu        sync.Mutex
 	wf          []wfItem
 	files       fileTimes
@@ -389,7 +392,10 @@ func PrivateDir(path string) bool {
 }
 
 // NewTurn drops the evidence of the previous turn; the checklist stays.
-func (e *Env) NewTurn() { e.evidence.Store(false) }
+func (e *Env) NewTurn() {
+	e.evidence.Store(false)
+	e.repeats = nil
+}
 
 // ForgetWorkflow drops the checklist and the evidence: a new conversation starts clean.
 func (e *Env) ForgetWorkflow() {
@@ -397,6 +403,26 @@ func (e *Env) ForgetWorkflow() {
 	e.wf = nil
 	e.wfMu.Unlock()
 	e.evidence.Store(false)
+}
+
+var repeatNotes = []int{3, 5, 8, 12}
+
+// repeatNote counts one inner call inside the turn and returns a nudge at each
+// threshold, once per threshold. qit's tool surface is a single `run`, so the key
+// is the inner call's name and input, not the outer one.
+func (e *Env) repeatNote(tool string, input json.RawMessage) string {
+	e.repMu.Lock()
+	defer e.repMu.Unlock()
+	if e.repeats == nil {
+		e.repeats = make(map[string]int)
+	}
+	key := tool + "\x00" + string(input)
+	n := e.repeats[key] + 1
+	e.repeats[key] = n
+	if !slices.Contains(repeatNotes, n) {
+		return ""
+	}
+	return fmt.Sprintf("Note: %s with this same input has now run %d times this turn (%s). If it is not giving you what you need, change the input, take a different approach, or stop.", tool, n, OneLine(string(input), 160))
 }
 
 func (e *Env) recordEvidence() { e.evidence.Store(true) }

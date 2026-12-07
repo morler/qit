@@ -456,6 +456,9 @@ func (c *cell) record(o outcome, p *pendingCall) {
 	}
 	c.records = append(c.records, o.record)
 	c.logOutput = o.res.logOutput
+	if note := c.env.repeatNote(o.record.Tool, o.record.Input); note != "" {
+		c.extras = append(c.extras, note)
+	}
 	mark := "✓ "
 	if o.res.IsError {
 		mark = "✗ "
