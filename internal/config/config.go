@@ -283,6 +283,7 @@ var builtinProviders = map[string]Provider{
 	"claude":    {API: "anthropic"},
 	"anthropic": {API: "anthropic"},
 	"openai":    {API: "openai"},
+	"gemini":    {API: "gemini"},
 }
 
 func (c *Config) UseProvider(name string) error {
@@ -385,6 +386,8 @@ func (c *Config) applyDefaults() {
 		switch {
 		case c.API == "anthropic":
 			c.Model = "claude-sonnet-5-5"
+		case c.API == "gemini":
+			c.Model = "gemini-3-flash"
 		case strings.Contains(c.BaseURL, "openrouter"):
 			c.Model = "openai/gpt-6-luna"
 		default:
@@ -556,6 +559,8 @@ func (c Config) keyEnv() string {
 	switch {
 	case c.API == "anthropic":
 		return "ANTHROPIC_API_KEY"
+	case c.API == "gemini":
+		return "GOOGLE_API_KEY"
 	case isOpenRouter(c.BaseURL):
 		return "OPENROUTER_API_KEY"
 	}

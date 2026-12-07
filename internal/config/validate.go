@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	apis             = []string{"openai", "responses", "anthropic"}
+	apis             = []string{"openai", "responses", "anthropic", "gemini"}
 	Efforts          = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 	cacheTTLs        = []string{"5m", "1h"}
 	SubagentPolicies = []string{"off", "proactive"}

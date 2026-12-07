@@ -34,6 +34,7 @@ const (
 	openAIReply    = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
 	responsesReply = "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}}\n\n" +
 		"data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
+	geminiReply = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}]}\n\n"
 )
 
 // TestFixedFloorStaysUnderBudget pins the size of what every request pays: the
@@ -107,7 +108,8 @@ func pinConfig(t *testing.T, dir, provider string) config.Config {
     "anth": {"api": "anthropic", "base_url": %[1]q, "api_key": "k"},
     "or": {"base_url": %[1]q, "api_key": "k"},
     "oa": {"base_url": %[2]q, "api_key": "k"},
-    "rs": {"api": "responses", "base_url": %[2]q, "api_key": "k"}
+    "rs": {"api": "responses", "base_url": %[2]q, "api_key": "k"},
+    "gm": {"api": "gemini", "base_url": %[2]q, "api_key": "k"}
   },
   "provider": %[3]q,
   "model": "claude-opus-5-5",
@@ -185,6 +187,7 @@ func TestRequestBodiesPinned(t *testing.T) {
 		{"or", openAIReply, "request-openrouter.json", false},
 		{"oa", openAIReply, "request-openai.json", false},
 		{"rs", responsesReply, "request-responses.json", false},
+		{"gm", geminiReply, "request-gemini.json", false},
 		{"anth", anthropicReply, "request-anthropic-no-tools.json", true},
 		{"rs", responsesReply, "request-responses-no-tools.json", true},
 		{"or", openAIReply, "request-openrouter-no-tools.json", true},

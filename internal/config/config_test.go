@@ -297,11 +297,13 @@ func TestEnvKeyFollowsHost(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "oa")
 	t.Setenv("OPENROUTER_API_KEY", "or")
 	t.Setenv("ANTHROPIC_API_KEY", "an")
+	t.Setenv("GOOGLE_API_KEY", "ge")
 	cases := []struct {
 		cfg  Config
 		want string
 	}{
 		{Config{API: "anthropic", BaseURL: "https://api.anthropic.com"}, "an"},
+		{Config{API: "gemini"}, "ge"},
 		{Config{BaseURL: "https://openrouter.ai/api/v1"}, "or"},
 		{Config{BaseURL: "https://eu.openrouter.ai/api/v1"}, "or"},
 		{Config{BaseURL: "https://evil.example/openrouter.ai/v1"}, "oa"},

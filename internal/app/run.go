@@ -363,6 +363,8 @@ func newProvider(cfg config.Config, key string) llm.Provider {
 	switch cfg.API {
 	case "anthropic":
 		return llm.NewAnthropic(cfg.BaseURL, key)
+	case "gemini":
+		return llm.NewGemini(cfg.BaseURL, key, cfg.SessionHeaders())
 	case "responses":
 		return llm.NewResponses(cfg.BaseURL, key)
 	}

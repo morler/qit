@@ -14,12 +14,12 @@
       "type": "string"
     },
     "api": {
-      "description": "Wire protocol: openai (chat completions; OpenAI, OpenRouter and compatible servers), responses (OpenAI Responses API; OpenAI and Bedrock, needed for tools with reasoning on some models) or anthropic (native Messages API). Usually set by the provider. Default: openai.",
+      "description": "Wire protocol: openai (chat completions; OpenAI, OpenRouter and compatible servers), responses (OpenAI Responses API; OpenAI and Bedrock, needed for tools with reasoning on some models), anthropic (native Messages API) or gemini (Google Gemini GenerateContent streaming API). Usually set by the provider. Default: openai.",
       "type": "string",
-      "enum": ["openai", "responses", "anthropic"]
+      "enum": ["openai", "responses", "anthropic", "gemini"]
     },
     "provider": {
-      "description": "Name of an entry in providers, or a built-in provider: claude, anthropic (api anthropic) or openai. Selecting a provider sets api, base_url, api_key, api_key_shell and cache_control from it; base_url and the other connection keys set in the same profile win over the provider's.",
+      "description": "Name of an entry in providers, or a built-in provider: claude, anthropic (api anthropic), openai or gemini (api gemini; GOOGLE_API_KEY). Selecting a provider sets api, base_url, api_key, api_key_shell and cache_control from it; base_url and the other connection keys set in the same profile win over the provider's.",
       "type": "string"
     },
     "base_url": {
@@ -27,7 +27,7 @@
       "type": "string"
     },
     "api_key": {
-      "description": "Literal API key. Prefer api_key_shell so the key stays out of the file. Without either, the key comes from ANTHROPIC_API_KEY (api anthropic), OPENROUTER_API_KEY (only for an openrouter.ai base_url) or OPENAI_API_KEY (any other host).",
+      "description": "Literal API key. Prefer api_key_shell so the key stays out of the file. Without either, the key comes from ANTHROPIC_API_KEY (api anthropic), GOOGLE_API_KEY (api gemini), OPENROUTER_API_KEY (only for an openrouter.ai base_url) or OPENAI_API_KEY (any other host).",
       "type": "string"
     },
     "api_key_shell": {
@@ -50,7 +50,7 @@
       "minimum": 1
     },
     "cache_control": {
-      "description": "Send prompt cache breakpoints on the openai API (needed for Claude and some other models behind OpenAI-compatible APIs). Default: true for OpenRouter, false otherwise. The anthropic API always caches.",
+      "description": "Send prompt cache breakpoints on the openai API (needed for Claude and some other models behind OpenAI-compatible APIs). Default: true for OpenRouter, false otherwise. The anthropic and gemini APIs always cache.",
       "type": "boolean"
     },
     "cache_ttl": {
@@ -229,9 +229,9 @@
       "additionalProperties": false,
       "properties": {
         "api": {
-          "description": "openai (chat completions), responses (OpenAI Responses API) or anthropic. Default: openai.",
+          "description": "openai (chat completions), responses (OpenAI Responses API), anthropic or gemini (Google Gemini streaming API). Default: openai.",
           "type": "string",
-          "enum": ["openai", "responses", "anthropic"]
+          "enum": ["openai", "responses", "anthropic", "gemini"]
         },
         "base_url": {
           "description": "API base URL; optional for the official OpenAI and Anthropic APIs.",
