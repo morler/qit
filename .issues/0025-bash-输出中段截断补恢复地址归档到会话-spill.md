@@ -1,7 +1,7 @@
 ---
 id: 25
 title: bash 输出中段截断补恢复地址（归档到会话 spill）
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -10,6 +10,7 @@ relations:
         - 23
 created: "2026-12-07"
 updated: "2026-12-07"
+closed: "2026-12-07"
 ---
 
 背景：`internal/tools/bash.go` 的 `progressWriter` 只保留 head 512 KB + tail 512 KB，中段仅留一行 `[N bytes dropped]`，被丢的字节永久消失。模型想要中段只能重跑命令，而重跑等于再付一次全量 prompt。外层 `tools.go` 的 `capText` 早已对 cell / MCP / hook 输出做了「超限 head+tail + 全量落盘 + 给出 `Full output: <path>`」，唯独最内层的 bash 没有恢复地址。

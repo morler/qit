@@ -391,6 +391,49 @@ func TestSpillGoesToTheSessionScratch(t *testing.T) {
 	}
 }
 
+func TestProgressWriterSavesTheDroppedMiddle(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	w := &progressWriter{env: &Env{SpillDir: dir}}
+	data := make([]byte, 3*keepBytes)
+	for i := range data {
+		data[i] = byte('a' + i%23)
+	}
+	for p := data; len(p) > 0; {
+		n := min(len(p), 1000+len(p)%7000)
+		w.Write(p[:n])
+		p = p[n:]
+	}
+	got := w.String()
+	w.close()
+	files, _ := os.ReadDir(dir)
+	if len(files) != 1 {
+		t.Fatalf("one archive file wanted, got %d", len(files))
+	}
+	path := filepath.Join(dir, files[0].Name())
+	if !strings.Contains(got, path) {
+		t.Errorf("marker does not name the archive: %q", got[max(0, len(got)-200):])
+	}
+	middle, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := string(data[keepBytes : len(data)-keepBytes]); string(middle) != want {
+		t.Errorf("archive holds %d bytes, want the %d dropped ones", len(middle), len(want))
+	}
+
+	quiet := t.TempDir()
+	small := &progressWriter{env: &Env{SpillDir: quiet}}
+	small.Write([]byte("hello"))
+	if out := small.String(); out != "hello" {
+		t.Errorf("small output changed: %q", out)
+	}
+	small.close()
+	if files, _ := os.ReadDir(quiet); len(files) != 0 {
+		t.Errorf("output that was not truncated still wrote %v", files)
+	}
+}
+
 func TestProgressWriterKeepsHeadAndTail(t *testing.T) {
 	t.Parallel()
 	for _, total := range []int{100, keepBytes, 2 * keepBytes, 2*keepBytes + 7, 3*keepBytes + 1, 5*keepBytes + 12345} {
