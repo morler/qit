@@ -334,7 +334,7 @@ func buildAgent(cfg config.Config, o options, cwd string, p llm.Provider, displa
 	if cfg.NoTools {
 		return agent.New(opts), nil
 	}
-	funcs := []*tools.Function{tools.Read(), tools.Write(), tools.Edit(), tools.Bash(), tools.JobsFunc()}
+	funcs := []*tools.Function{tools.Read(), tools.Write(), tools.Edit(), tools.Bash(), tools.JobsFunc(), tools.Workflow()}
 	var runner *agent.SubagentRunner
 	if !isSub {
 		access := config.Access{ProjectWritable: cfg.ProjectWritable, ReadOnlyAllow: cfg.ReadOnlyAllow, HookFiles: agent.ExpandPaths(agent.ProjectRoots(cwd), cfg.HookFiles)}

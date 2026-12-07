@@ -28,6 +28,7 @@ func Bash() *Function {
 	return &Function{
 		HookNames: []string{"Bash"},
 		Name:      "bash",
+		Evidence:  true,
 		Label: func(env *Env, in json.RawMessage) string {
 			a, _ := decode[bashArgs](in)
 			return "bash " + OneLine(a.Command, 70)

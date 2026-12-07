@@ -146,6 +146,7 @@ func (a *Agent) resetConversation(msgs []llm.Message) {
 	a.conv.requestPrefix = requestPrefix{}
 	a.conv.reduction = requestReduction{}
 	a.env.ForgetFiles()
+	a.env.ForgetWorkflow()
 	a.conv.announced, a.conv.carry = config.ModeYolo, nil
 	a.conv.paused, a.conv.thrashAt, a.conv.delegated = false, 0, false
 }
@@ -464,6 +465,7 @@ func (a *Agent) onDelta(d llm.Delta, showReasoning bool) bool {
 func (a *Agent) Turn(ctx context.Context, blocks []llm.Block) (string, TurnStats, error) {
 	a.busy.Lock()
 	defer a.busy.Unlock()
+	a.env.NewTurn()
 	var stats TurnStats
 	t := &turnState{}
 	t.compactAtStart(ctx, a)

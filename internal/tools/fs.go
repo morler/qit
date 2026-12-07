@@ -244,6 +244,7 @@ func Write() *Function {
 		HookNames: []string{"Write"},
 		Name:      "write",
 		Path:      pathKey,
+		Evidence:  true,
 		Label:     func(env *Env, in json.RawMessage) string { return "write " + env.rel(pathKey(env, in)) },
 		Code: CodeSpec{
 			Name:     "write",
@@ -307,6 +308,7 @@ func Edit() *Function {
 		HookNames: []string{"Edit"},
 		Name:      "edit",
 		Path:      pathKey,
+		Evidence:  true,
 		Label:     func(env *Env, in json.RawMessage) string { return "edit " + env.rel(pathKey(env, in)) },
 		Code: CodeSpec{
 			Name:     "edit",

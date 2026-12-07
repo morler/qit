@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -83,6 +84,9 @@ type Env struct {
 	Jobs        *Jobs
 	PreHook     Hook
 	PostHook    PostHook
+	evidence    atomic.Bool
+	wfMu        sync.Mutex
+	wf          []wfItem
 	files       fileTimes
 	gitOnce     sync.Once
 	git         []string
@@ -124,6 +128,7 @@ type Function struct {
 	Run       func(ctx context.Context, env *Env, input json.RawMessage, progress func(string)) Result
 	Label     func(env *Env, input json.RawMessage) string
 	Path      func(env *Env, input json.RawMessage) string
+	Evidence  bool
 	HookNames []string
 	Unwrap    func(input json.RawMessage) (name string, args json.RawMessage)
 	Rewrap    func(input, args json.RawMessage) json.RawMessage
@@ -256,6 +261,9 @@ func callFunction(ctx context.Context, env *Env, f *Function, call llm.Block, ui
 		}
 	}
 	res = f.Run(ctx, env, call.Input, func(s string) { ui.ToolProgress(call.ID, s) })
+	if f.Evidence && !res.IsError {
+		env.recordEvidence()
+	}
 	if env.PostHook != nil {
 		var updated *ToolOutput
 		extra, updated = env.PostHook(ctx, f.HookCall(call), res)
@@ -379,6 +387,21 @@ func PrivateDir(path string) bool {
 	sys, ok := st.Sys().(*syscall.Stat_t)
 	return ok && int(sys.Uid) == os.Getuid()
 }
+
+// NewTurn drops the evidence of the previous turn; the checklist stays.
+func (e *Env) NewTurn() { e.evidence.Store(false) }
+
+// ForgetWorkflow drops the checklist and the evidence: a new conversation starts clean.
+func (e *Env) ForgetWorkflow() {
+	e.wfMu.Lock()
+	e.wf = nil
+	e.wfMu.Unlock()
+	e.evidence.Store(false)
+}
+
+func (e *Env) recordEvidence() { e.evidence.Store(true) }
+
+func (e *Env) hasEvidence() bool { return e.evidence.Load() }
 
 func (e *Env) Spill(out string) (string, error) {
 	dir, err := e.outDir()

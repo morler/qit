@@ -1,7 +1,7 @@
 ---
 id: 24
 title: 引入 workflow 工具与 per-turn 证据门控（最小版，参考 neo）
-status: open
+status: in-progress
 priority: medium
 labels: []
 created: "2026-12-07"
