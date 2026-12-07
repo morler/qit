@@ -1,12 +1,13 @@
 ---
 id: 23
 title: 评估并试点请求级 token 经济学措施
-status: in-progress
+status: closed
 priority: high
 labels:
     - enhancement
 created: "2026-12-06"
-updated: "2026-12-06"
+updated: "2026-12-07"
+closed: "2026-12-07"
 ---
 
 ## 背景
@@ -90,3 +91,50 @@ updated: "2026-12-06"
 恢复后的第一次请求，关闭组发送 7,915 输入 token，命中 7,680，未命中 235。开启组发送 5,575，命中 4,608，未命中 967。整个任务按公开费率折算，关闭为 0.000822184 美元，开启为 0.000944251 美元，每个成功任务的估算成本增加 14.85%。活跃耗时分别为 13.790 秒和 14.111 秒。两组响应依旧均报 usage.cost 为 0，缺少逐请求额度数据，实际账单节省比例仍不可计算。等待 310 秒无法让该端点的缓存变冷，后续冷缓存测量需验证零命中。维持裁剪默认关闭，生产路径仍只支持 Anthropic API，#23 继续进行。
 
 复测日志目录为 /tmp/qit-1000/7297D7E7-9F53-4357-8184-A8A3E17CF974/request-ab/fast-1796549098403638605 和 /tmp/qit-1000/7297D7E7-9F53-4357-8184-A8A3E17CF974/request-ab/fast-1796549098403666487。
+
+## Note 2026-12-07
+
+OpenCode Go 端点现在在流式最终 usage 块返回逐请求计费：`opencode.list_cost`、`opencode.allowance` 与 `opencode.tokens.cache_write_5m/1h`（标准 `cost` 仍为 0，`prompt_tokens_details` 只有 `cached_tokens`）。此前记录的「附加的逐请求额度采集未获数据」缺口由此补上。
+
+qit 的 OpenAI 适配器现在解析该计费块：`llm.Usage` 新增 `list_cost`、`allowance`（omitempty），并在标准 `cache_write_tokens` 缺失时把 `cache_write_5m`+`cache_write_1h` 计入 `cache_write`。字段随会话 JSONL 与 `-json` 一并落盘，旧会话文件仍可加载。新增 `TestStreamCapturesProviderBilling`；llm/agent/app/session/config 测试与 `-race`、`task lint`（go vet + golangci-lint v2.15.0）均通过。
+
+端到端验证：`fast` profile 无头运行一次，会话 usage 记录 `list_cost=0.0007778`、`allowance=0.00046668`。A/B 现可直接从会话条目读取实测每请求费用，无需再按挂牌价估算。
+
+internal/tools 的 3 个沙箱测试（TestProjectModeSandboxesBash、TestLinuxSandboxDeniesExec、TestReadOnlySandboxBlocksWrites）在本环境因 bwrap 沙箱不可用而失败，经 git stash 复核为既有环境问题，与本改动无关。
+
+## Note 2026-12-07（basalt 本地 A/B）
+
+按选择在本地 basalt（127.0.0.1:8009，Qwen4-35B-A3B，n_ctx 393216）跑了一轮开/关裁剪对比。沿用上一轮 opencode-go 的做法：构建 overlay 只替换 requestusage.go，把裁剪门对 `openai`+`basalt` 打开（仓库源码未改动）；驱动脚本适配为 fast-basalt.py（verbatim run-cell 提示词、成功判据放宽为「回答包含关键内容」、basalt 连接、零费率）。fixture 与四轮提示词不变，idle=cold 在第 3 轮前等 310 秒。每样本单轮。
+
+长日志 7501 字节、cache_ttl=5m 的单样本结果：
+
+| 指标 | 关 | 开 |
+| --- | ---: | ---: |
+| 成功 | 1/1 | 1/1 |
+| 请求数 | 5 | 6 |
+| 总输入 / 缓存读 | 41812 / 32608 | 41785 / 31648 |
+| 未命中输入 | 9204 | 10137（+10.1%） |
+| 前缀变化 / 裁剪请求 | 0 / 0 | 1 / 3 |
+| 第 3 轮请求输入 | 9162（命中 9110） | 5964（命中 5186，估算 6809→5170） |
+| 活跃耗时 / 第 3 轮耗时 | 9.51s / 0.47s | 9.01s / 3.61s |
+
+机制验证：TTL 过期后日志归档到会话 scratch 的 reduced-logs/build-*.txt 并在请求中换成摘要；模型用 bash grep 从归档读到目标行并恢复正确分数 8107（摘要建议 read offset/limit，模型选了 grep，同样属成功恢复路径，archive_reads 计数器只统计 read 工具故记 0）；会话 JSONL 保留原始 7501 字节日志。
+
+模型行为敏感性：首轮冒烟中模型给 run cell 加了 console.log("EXIT:", …)，使 cell 文本与 bash 原始输出不一致，BuildLog 标记与裁剪计数全部失效；把提示词改为「逐字执行、不得添加」后恢复正常。
+
+更正：此前用短提示词双请求探测得出「basalt 不上报缓存命中」，在真实 qit 场景不成立——实测各请求 cache_read 命中率最高 99.6%（9158/9194）。basalt 的缓存经济性可测。
+
+结论：与 opencode-go 轮一致——在缓存高效的端点上，裁剪把受影响请求载荷缩小约 35%，但使前缀缓存失效并多一次恢复请求，净未命中输入 +10.1%，受影响轮次慢约 3 秒；成功率不受影响。维持裁剪默认关闭，生产路径仍只对 Anthropic 开放。日志目录 /tmp/qit-1000/7297D7E7-9F53-4357-8184-A8A3E17CF974/request-ab/fast-1796612304900261374。
+
+## Note 2026-12-07（最终结论，#23 关闭）
+
+经决定取消 Anthropic 端点验证步骤（本机无可用 Anthropic 计费端点），以现有实测直接定论。
+
+实测汇总：
+- 历史基线：30 个会话、1,082 次有输入用量的请求共 67,343,435 输入 token，其中 94.8% 为缓存读取。
+- opencode-go（hy4-flash，OpenAI 接口 + overlay 开裁剪）：每个成功任务估算成本 +7.63%（首轮）至 +14.85%（310 秒间隔复测）；usage.cost 恒 0，无逐请求账单数据。
+- basalt（Qwen4-35B-A3B，本地）：净未命中输入 +10.1%（9204→10137），受影响轮次 0.47s→3.61s，成功率 1/1 不变；模型经归档 grep 恢复正确分数，会话原文保留。
+
+结论：在缓存高效的端点上，请求级裁剪把受影响请求载荷缩小约 24–35%，但前缀缓存失效并引入恢复请求，净效果为未命中输入与耗时增加，未观察到节省。按验收条款「收益不足则保留诊断并关闭默认裁剪」执行：请求级用量诊断（usage.request，含重试/压缩/溢出归因与前缀变化）保留；request_reduction 维持默认 false，生产路径仅 anthropic 且 5m/1h TTL；本 issue 关闭。
+
+遗留（不阻塞关闭）：Anthropic 真实冷缓存与账单口径的节省比例未测；如日后有端点可复跑 /tmp/qit-1000/7297D7E7-9F53-4357-8184-A8A3E17CF974/request-ab 下的驱动脚本。逐请求计费捕获（usage.list_cost/allowance，OpenAI 端点返回时记录）已随本 issue 落地并通过测试。

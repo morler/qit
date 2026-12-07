@@ -286,3 +286,27 @@ func TestSystemSessionTailIsNotCacheMarked(t *testing.T) {
 		t.Errorf("no project part: %+v", p)
 	}
 }
+
+func TestStreamCapturesProviderBilling(t *testing.T) {
+	t.Parallel()
+	chunks := []string{
+		`data: {"choices":[{"delta":{"content":"OK"}}]}`,
+		`data: {"choices":[],"usage":{"prompt_tokens":23,"completion_tokens":16,"cost":0,"prompt_tokens_details":{"cached_tokens":8},"opencode":{"billing_source":"go","list_cost":0.00000611,"allowance":0.00000366,"tokens":{"input":23,"output":16,"reasoning":16,"cache_read":8,"cache_write_5m":3,"cache_write_1h":0}}}}`,
+		`data: [DONE]`,
+	}
+	srv := sseServer(t, chunks, nil)
+	defer srv.Close()
+	_, u, err := NewOpenAI(srv.URL, "k", nil).Stream(context.Background(), Request{Model: "m"}, func(Delta) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.ListCost == nil || *u.ListCost != 0.00000611 {
+		t.Errorf("list_cost %+v", u.ListCost)
+	}
+	if u.Allowance == nil || *u.Allowance != 0.00000366 {
+		t.Errorf("allowance %+v", u.Allowance)
+	}
+	if u.CacheRead != 8 || u.CacheWrite != 3 {
+		t.Errorf("cache read/write %+v", u)
+	}
+}

@@ -117,6 +117,8 @@ type Usage struct {
 	CacheRead  int           `json:"cache_read"`
 	CacheWrite int           `json:"cache_write"`
 	Cost       *float64      `json:"cost,omitempty"`
+	ListCost   *float64      `json:"list_cost,omitempty"`
+	Allowance  *float64      `json:"allowance,omitempty"`
 	Request    *RequestUsage `json:"request,omitempty"`
 }
 

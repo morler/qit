@@ -283,6 +283,14 @@ type oaChunk struct {
 			CachedTokens     int `json:"cached_tokens"`
 			CacheWriteTokens int `json:"cache_write_tokens"`
 		} `json:"prompt_tokens_details"`
+		OpenCode *struct {
+			ListCost  *float64 `json:"list_cost"`
+			Allowance *float64 `json:"allowance"`
+			Tokens    struct {
+				CacheWrite5m int `json:"cache_write_5m"`
+				CacheWrite1h int `json:"cache_write_1h"`
+			} `json:"tokens"`
+		} `json:"opencode"`
 	} `json:"usage"`
 	Error *struct {
 		Type    string `json:"type"`
@@ -362,6 +370,12 @@ func (s *openAIStream) handle(ev sseEvent) error {
 			CacheRead:  ch.Usage.PromptTokensDetails.CachedTokens,
 			CacheWrite: ch.Usage.PromptTokensDetails.CacheWriteTokens,
 			Cost:       ch.Usage.Cost,
+		}
+		if oc := ch.Usage.OpenCode; oc != nil {
+			s.usage.ListCost, s.usage.Allowance = oc.ListCost, oc.Allowance
+			if s.usage.CacheWrite == 0 {
+				s.usage.CacheWrite = oc.Tokens.CacheWrite5m + oc.Tokens.CacheWrite1h
+			}
 		}
 	}
 	for _, c := range ch.Choices {
