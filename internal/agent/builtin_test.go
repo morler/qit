@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -126,6 +127,80 @@ func TestScratchDirNamedAndCreated(t *testing.T) {
 	}
 	if a, b := ScratchDir("A"), ScratchDir("B"); a == b || filepath.Dir(a) != filepath.Dir(b) {
 		t.Errorf("ScratchDir: %s %s", a, b)
+	}
+}
+
+func TestProjectInstructionsFollowAncestorChain(t *testing.T) {
+	isolateHome(t)
+	repo := t.TempDir()
+	os.Mkdir(filepath.Join(repo, ".git"), 0o700)
+	sub := filepath.Join(repo, "packages", "worker")
+	os.MkdirAll(sub, 0o700)
+	for path, text := range map[string]string{
+		filepath.Join(repo, "AGENTS.md"):             "root conventions",
+		filepath.Join(repo, "packages", "AGENTS.md"): "package conventions",
+		filepath.Join(sub, "AGENTS.md"):              "worker conventions",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roots := ProjectAncestors(sub)
+	want := []string{repo, filepath.Join(repo, "packages"), sub}
+	if len(roots) != len(want) || !slices.Equal(roots, want) {
+		t.Fatalf("roots %v, want %v", roots, want)
+	}
+	_, sys := LoadPrompt(sub, config.Config{InstructionFile: []string{"AGENTS.md"}}, "")
+	static, project := sys.Text[:sys.Static], sys.Text[sys.Static:sys.Session]
+	for _, part := range []string{"root conventions", "package conventions", "worker conventions"} {
+		if !strings.Contains(project, part) {
+			t.Errorf("%q missing from the project prompt: %s", part, project)
+		}
+		if strings.Contains(static, part) {
+			t.Errorf("%q leaked into the static prompt: %s", part, static)
+		}
+	}
+	rootAt := strings.Index(project, "root conventions")
+	packageAt := strings.Index(project, "package conventions")
+	workerAt := strings.Index(project, "worker conventions")
+	if rootAt < 0 || rootAt >= packageAt || packageAt >= workerAt {
+		t.Errorf("instructions not outermost first: %s", project)
+	}
+	// Identical files at different levels are one instruction, not two.
+	os.WriteFile(filepath.Join(repo, "packages", "AGENTS.md"), []byte("root conventions"), 0o600)
+	_, sys = LoadPrompt(sub, config.Config{InstructionFile: []string{"AGENTS.md"}}, "")
+	if got := strings.Count(sys.Text, "# Instructions from "); got != 2 {
+		t.Errorf("duplicate content produced %d instructions: %s", got, sys.Text[sys.Static:sys.Session])
+	}
+}
+
+func TestProjectAncestorsWithoutRepoStaysAtCwd(t *testing.T) {
+	outside := t.TempDir()
+	os.WriteFile(filepath.Join(outside, "AGENTS.md"), []byte("foreign rules"), 0o600)
+	cwd, err := os.MkdirTemp(outside, "cwd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ProjectAncestors(cwd); !slices.Equal(got, []string{cwd}) {
+		t.Errorf("ancestors %v", got)
+	}
+	_, sys := LoadPrompt(cwd, config.Config{InstructionFile: []string{"AGENTS.md"}}, "")
+	if strings.Contains(sys.Text, "foreign rules") {
+		t.Errorf("instruction above cwd leaked into the prompt: %s", sys.Text[sys.Static:sys.Session])
+	}
+}
+
+func TestExpandPathsDeduplicates(t *testing.T) {
+	repo := t.TempDir()
+	sub := filepath.Join(repo, "sub")
+	os.Mkdir(filepath.Join(repo, ".git"), 0o700)
+	os.Mkdir(sub, 0o700)
+	roots := ProjectAncestors(sub)
+	abs := filepath.Join(repo, "root.md")
+	got := ExpandPaths(roots, []string{"CLAUDE.md", "root.md", abs, abs})
+	want := []string{filepath.Join(repo, "CLAUDE.md"), filepath.Join(sub, "CLAUDE.md"), abs, filepath.Join(sub, "root.md")}
+	if !slices.Equal(got, want) {
+		t.Errorf("paths %v, want %v", got, want)
 	}
 }
 

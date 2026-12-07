@@ -9,7 +9,7 @@ A small coding agent for the terminal, built just because.
 - **Minimal.** One Go binary, about 20 MB of RAM, plain scrolling output instead of a fullscreen UI.
 - **One dependency**, vendored: `golang.org/x/sys` for the terminal. Everything else is the standard library.
 - **Reuse.** One small built-in fuzzy picker serves every menu: the `/` command list, `@` files, ctrl+r prompt history, `/resume` sessions and `/config`; `qit pick` offers it to scripts, and fzf can replace it. `$EDITOR` (long prompts), `$PAGER` (history), `pbcopy` (copy) and `terminal-notifier` (notifications) do the rest. See [External tools](#external-tools).
-- **Claude Code compatible:** reads `CLAUDE.md`/`AGENTS.md`, skills, commands and hooks from the usual places.
+- **Claude Code compatible:** reads `CLAUDE.md`/`AGENTS.md` from every directory between the git root and the working directory (outermost first), plus skills, commands and hooks from the usual places.
 
 ## What it does
 

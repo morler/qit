@@ -1,7 +1,7 @@
 ---
 id: 31
 title: 'skills: 用户输入 $name / /name 单轮展开技能'
-status: open
+status: in-progress
 priority: medium
 labels:
     - feature

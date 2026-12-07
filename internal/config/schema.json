@@ -135,7 +135,7 @@
       "enum": ["off", "proactive"]
     },
     "instruction_files": {
-      "description": "Instruction files added to the system prompt. Relative paths are looked up in the git root and the working directory; ~ is expanded. Default: [\"~/.claude/CLAUDE.md\", \"CLAUDE.md\", \"AGENTS.md\", \"CLAUDE.local.md\"].",
+      "description": "Instruction files added to the system prompt. Relative paths are looked up in every directory from the git root down to the working directory (outermost first), so monorepo subdirectories inherit enclosing conventions; duplicate paths and identical file contents are skipped. ~ is expanded. Default: [\"~/.claude/CLAUDE.md\", \"CLAUDE.md\", \"AGENTS.md\", \"CLAUDE.local.md\"].",
       "type": "array",
       "items": { "type": "string" }
     },

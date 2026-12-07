@@ -60,6 +60,9 @@ type Skill struct {
 	Builtin     bool
 }
 
+// ProjectRoots returns the git root and cwd (cwd alone when inside the root,
+// or when there is no repo). Hooks and subagent access stay anchored here;
+// callers that need every enclosing directory use ProjectAncestors instead.
 func ProjectRoots(cwd string) []string {
 	for d := cwd; ; d = filepath.Dir(d) {
 		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
@@ -74,16 +77,44 @@ func ProjectRoots(cwd string) []string {
 	}
 }
 
+// ProjectAncestors returns the directories from the git root down to cwd,
+// outermost first. Project instruction files are discovered in this order so
+// monorepo subdirectories inherit the conventions of every enclosing directory.
+// Without a repo, only cwd is searched: there is no project root to justify
+// reading files above it.
+func ProjectAncestors(cwd string) []string {
+	var chain []string
+	for d := cwd; ; d = filepath.Dir(d) {
+		chain = append(chain, d)
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil || filepath.Dir(d) == d {
+			break
+		}
+	}
+	slices.Reverse(chain)
+	if _, err := os.Stat(filepath.Join(chain[0], ".git")); err != nil {
+		return []string{cwd}
+	}
+	return chain
+}
+
 func ExpandPaths(roots, paths []string) []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, p := range paths {
 		p = config.ExpandHome(p)
 		if filepath.IsAbs(p) {
-			out = append(out, p)
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
 			continue
 		}
 		for _, r := range roots {
-			out = append(out, filepath.Join(r, p))
+			path := filepath.Join(r, p)
+			if !seen[path] {
+				seen[path] = true
+				out = append(out, path)
+			}
 		}
 	}
 	return out
@@ -245,7 +276,7 @@ func LoadPrompt(cwd string, cfg config.Config, scratch string) ([]Skill, SystemP
 	if cfg.BuiltinSkillsOn() {
 		skills = addSkills(skills, BuiltinSkills())
 	}
-	return skills, BuildSystemPrompt(cwd, scratch, cfg.SystemPrompt, ExpandPaths(roots, cfg.InstructionFile), skills)
+	return skills, BuildSystemPrompt(cwd, scratch, cfg.SystemPrompt, ExpandPaths(ProjectAncestors(cwd), cfg.InstructionFile), skills)
 }
 
 func barePrompt(base string) SystemPrompt {
