@@ -64,3 +64,43 @@ func TestApplyEditCRLFAndAmbiguity(t *testing.T) {
 		t.Errorf("trimmed delete: %q %v", got, err)
 	}
 }
+
+func TestApplyEditUnescapesLiteralWhitespace(t *testing.T) {
+	t.Parallel()
+	src := "a := 1\nb := 2\n"
+	got, n, err := applyEdit(src, `a := 1\nb := 2`, `a := 10\nb := 2`, false)
+	if err != nil || n != 1 || got != "a := 10\nb := 2\n" {
+		t.Fatalf("literal \\n: got %q, n=%d, err=%v", got, n, err)
+	}
+	// A file that really contains the two characters still matches literally.
+	literal := "say \\n here"
+	got, n, err = applyEdit(literal, `\n`, `X`, false)
+	if err != nil || n != 1 || got != "say X here" {
+		t.Fatalf("literal text: got %q, n=%d, err=%v", got, n, err)
+	}
+	// Tab escapes are handled the same way.
+	got, n, err = applyEdit("a\t1\n", `a\t1`, `a\t2`, false)
+	if err != nil || n != 1 || got != "a\t2\n" {
+		t.Fatalf("literal \\t: got %q, n=%d, err=%v", got, n, err)
+	}
+}
+
+func TestApplyEditAmbiguousUnescapedWhitespace(t *testing.T) {
+	t.Parallel()
+	_, n, err := applyEdit("a\nb\na\nb\n", `a\nb`, `x`, true)
+	if err != nil || n != 2 {
+		t.Fatalf("replace all with escaped whitespace: n=%d, err=%v", n, err)
+	}
+}
+
+func TestApplyEditEscapeDiagnostics(t *testing.T) {
+	t.Parallel()
+	_, _, err := applyEdit("a\nb\n", `a\nc`, `x`, false)
+	if err == nil || !strings.Contains(err.Error(), `literal \n or \t`) {
+		t.Fatalf("missing-escape error: %v", err)
+	}
+	_, _, err = applyEdit("a\nb\na\nb\n", `a\nb`, `x`, false)
+	if err == nil || !strings.Contains(err.Error(), `literal \n or \t`) || !strings.Contains(err.Error(), "2 places") {
+		t.Fatalf("ambiguous escape error: %v", err)
+	}
+}

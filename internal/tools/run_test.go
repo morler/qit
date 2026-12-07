@@ -192,6 +192,25 @@ func TestCellEdit(t *testing.T) {
 	k.wantErr(`await edit("a.go", "z", "q", true)`, "edit takes at most 3 arguments")
 }
 
+func TestCellEditLiteralNewlinesAndStaleFile(t *testing.T) {
+	t.Parallel()
+	k := newCellKit(t)
+	p := k.file("esc.txt", "a := 1\nb := 2\n")
+	k.want(`await edit("esc.txt", "a := 1\nb := 2", "a := 10\nb := 2"); await read("esc.txt")`, "a := 10\nb := 2\n")
+	k.file("literal.txt", "say \\n here")
+	k.want(`const lit = String.fromCharCode(92) + "n"; await edit("literal.txt", lit, "X"); await read("literal.txt")`, "say X here")
+	k.wantErr(`await edit("esc.txt", "a := 1\nc", "x")`, "ToolError: ", `literal \n or \t`)
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(p, future, future); err != nil {
+		k.t.Fatal(err)
+	}
+	k.wantErr(`await edit("esc.txt", "a := 10", "x")`, "ToolError: ", "changed on disk")
+	data, err := os.ReadFile(filepath.Join(k.dir, "esc.txt"))
+	if err != nil || string(data) != "a := 10\nb := 2\n" {
+		k.t.Errorf("stale edit changed the file: %q %v", data, err)
+	}
+	k.want(`await read("esc.txt"); (await edit("esc.txt", "a := 10", "x")).split(" ")[0]`, "edited")
+}
 func TestCellBashShape(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t)

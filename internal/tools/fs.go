@@ -342,6 +342,9 @@ func Edit() *Function {
 			if err != nil {
 				return errResult("%v", err)
 			}
+			if err := env.files.check(path); err != nil {
+				return errResult("%v", err)
+			}
 			updated, count, err := applyEdit(string(data), a.OldString, a.NewString, a.ReplaceAll)
 			if err != nil {
 				return errResult("%v", err)
@@ -399,7 +402,44 @@ func applyEdit(content, oldText, newText string, all bool) (string, int, error) 
 	case n > 1:
 		return "", 0, fmt.Errorf("old matches %d places when ignoring whitespace; include more context", n)
 	}
-	return "", 0, errors.New("old not found in file; read the file again and copy the text exactly")
+	if eo, en, ok := unescapeWhitespace(oldText, newText, content); ok {
+		if out, n, err := replaceExact(content, eo, en, all); n != 0 || err != nil {
+			if err != nil {
+				err = fmt.Errorf("after unescaping literal \\n or \\t: %w", err)
+			}
+			return out, n, err
+		}
+		if out, n := replaceTrimmed(content, eo, en); n == 1 {
+			return out, 1, nil
+		} else if n > 1 {
+			return "", 0, fmt.Errorf("old matches %d places after unescaping literal \n or \t (use a real newline/tab, not the two-character escape); include more context", n)
+		}
+		return "", 0, errors.New("old not found in file; use a real newline/tab, not a literal \\n or \\t (JS: template literal or String.raw)")
+	}
+	return "", 0, errors.New("old not found in file; read the file again and copy the text exactly, using real newlines/tabs, not a literal \\n or \\t")
+}
+
+// unescapeWhitespace handles a common JS mistake: passing the two characters
+// "\n" or "\t" instead of a real newline/tab. It only converts escapes that
+// the file actually contains as real whitespace, and only after exact matching
+// failed, so files containing the literal text remain editable.
+func unescapeWhitespace(oldText, newText, content string) (string, string, bool) {
+	convert := func(s string) (string, bool) {
+		out := strings.ReplaceAll(s, `\n`, "\n")
+		out = strings.ReplaceAll(out, `\t`, "\t")
+		return out, out != s
+	}
+	o, oldChanged := convert(oldText)
+	n, newChanged := convert(newText)
+	if !oldChanged && !newChanged {
+		return oldText, newText, false
+	}
+	hasEscape := strings.Contains(oldText, `\n`) && strings.Contains(content, "\n") ||
+		strings.Contains(oldText, `\t`) && strings.Contains(content, "\t")
+	if !hasEscape {
+		return oldText, newText, false
+	}
+	return o, n, true
 }
 
 func replaceExact(content, oldText, newText string, all bool) (string, int, error) {
