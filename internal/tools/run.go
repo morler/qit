@@ -144,7 +144,7 @@ func (r *runner) run(ctx context.Context, env *Env, in json.RawMessage, progress
 }
 
 func (r *runner) newVM() error {
-	vm := jsvm.New(jsvm.Options{MemoryLimit: 512 << 20, MaxDepth: 2000, Stdout: r.stdout})
+	vm := jsvm.New(jsvm.Options{MemoryLimit: 512 << 20, MaxDepth: 2000, Stdout: r.stdout, TypeAnnotations: true})
 	if err := r.bindHelpers(vm); err != nil {
 		vm.Close()
 		return err

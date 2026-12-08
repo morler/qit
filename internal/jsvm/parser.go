@@ -9,16 +9,23 @@ type fnCtx struct {
 	inFunc   bool
 }
 
+type arrowStart struct {
+	pos           int
+	afterQuestion bool
+}
+
 type parser struct {
 	lex      lexer
 	tok      token
 	prevEnd  int
 	fn       *fnCtx
-	notArrow map[int]bool
+	notArrow map[arrowStart]bool
 	parens   map[node]bool
 	loops    int
 	switches int
 	depth    int
+
+	typeErase bool
 }
 
 const maxNesting = 400
@@ -30,8 +37,8 @@ func (p *parser) enter() {
 	}
 }
 
-func parseProgram(src string) (fn *funcNode, err error) {
-	p := &parser{lex: lexer{src: src}, notArrow: map[int]bool{}, parens: map[node]bool{}}
+func parseProgram(src string, typeErase bool) (fn *funcNode, err error) {
+	p := &parser{lex: lexer{src: src}, notArrow: map[arrowStart]bool{}, parens: map[node]bool{}, typeErase: typeErase}
 	defer func() {
 		if r := recover(); r != nil {
 			se, ok := r.(*syntaxErr)
@@ -45,7 +52,7 @@ func parseProgram(src string) (fn *funcNode, err error) {
 	p.next()
 	body := []node{}
 	for p.tok.t != tEOF {
-		body = append(body, p.parseStatement())
+		body = p.appendStatement(body)
 	}
 	return &funcNode{nodePos: nodePos{0}, body: body, async: p.fn.hasAwait, hasAwait: p.fn.hasAwait, end: len(src)}, nil
 }

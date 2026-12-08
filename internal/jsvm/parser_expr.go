@@ -21,14 +21,18 @@ func isAssignOp(s string) bool {
 }
 
 func (p *parser) parseAssign(noIn bool) node {
+	return p.parseAssignment(noIn, false)
+}
+
+func (p *parser) parseAssignment(noIn, afterQuestion bool) node {
 	p.enter()
-	n := p.parseAssignInner(noIn)
+	n := p.parseAssignInner(noIn, afterQuestion)
 	p.depth--
 	return n
 }
 
-func (p *parser) parseAssignInner(noIn bool) node {
-	if a := p.tryArrow(); a != nil {
+func (p *parser) parseAssignInner(noIn, afterQuestion bool) node {
+	if a := p.tryArrow(afterQuestion); a != nil {
 		return a
 	}
 	if p.isKw("yield") {
@@ -119,74 +123,79 @@ func (p *parser) toPattern(n node) node {
 	return nil
 }
 
-func (p *parser) tryArrow() node {
+func (p *parser) tryArrow(afterQuestion bool) node {
 	t := p.tok
 	async := false
-	if t.t == tIdent && t.s == "async" && !t.escaped {
+	if p.isIdent("async") {
 		nt := p.peek()
-		if !nt.nl && (nt.t == tIdent || (nt.t == tPunct && nt.s == "(")) {
-			async = true
-		}
+		async = !nt.nl && (nt.t == tIdent || nt.t == tPunct && (nt.s == "(" || p.typeErase && nt.s == "<"))
 	}
 	if t.t == tIdent && !async {
 		nt := p.peek()
-		if nt.t == tPunct && nt.s == "=>" && !nt.nl {
-			p.checkBindingName(t)
-			p.next()
-			p.next()
-			f := &funcNode{nodePos: nodePos{t.pos}, arrow: true, params: []node{&identNode{nodePos: nodePos{t.pos}, name: t.s}}}
-			p.parseArrowBody(f)
-			return f
+		if nt.t != tPunct || nt.s != "=>" || nt.nl {
+			return nil
 		}
-		return nil
-	}
-	if !async && !p.is("(") {
-		return nil
-	}
-	if p.notArrow[t.pos] {
-		return nil
-	}
-	saveTok, saveLex, savePrev, saveDepth := p.tok, p.lex.pos, p.prevEnd, p.depth
-	params, ok := p.speculateArrow(async)
-	if ok {
+		p.checkBindingName(t)
 		p.next()
-		f := &funcNode{nodePos: nodePos{t.pos}, arrow: true, async: async, params: params}
+		p.next()
+		f := &funcNode{nodePos: nodePos{t.pos}, arrow: true, params: []node{&identNode{nodePos: nodePos{t.pos}, name: t.s}}}
 		p.parseArrowBody(f)
 		return f
 	}
-	p.notArrow[t.pos] = true
-	p.tok, p.lex.pos, p.prevEnd, p.depth = saveTok, saveLex, savePrev, saveDepth
-	p.lex.err = nil
-	return nil
+	if !async && !p.is("(") && !(p.typeErase && p.is("<")) {
+		return nil
+	}
+	key := arrowStart{pos: t.pos, afterQuestion: p.typeErase && afterQuestion}
+	if p.notArrow[key] {
+		return nil
+	}
+	f := &funcNode{nodePos: nodePos{t.pos}, arrow: true, async: async}
+	parsedBody := false
+	if !p.trySyntax(func() bool {
+		annotated := p.parseArrowParams(f)
+		if !p.is("=>") || p.tok.nl {
+			return false
+		}
+		p.next()
+		if afterQuestion && annotated {
+			p.parseArrowBody(f)
+			parsedBody = p.is(":")
+			return parsedBody
+		}
+		return true
+	}) {
+		p.notArrow[key] = true
+		return nil
+	}
+	if !parsedBody {
+		p.parseArrowBody(f)
+	}
+	return f
 }
 
-func (p *parser) speculateArrow(async bool) (params []node, ok bool) {
-	savedFn := p.fn
-	defer func() {
-		if r := recover(); r != nil {
-			if _, is := r.(*syntaxErr); !is {
-				panic(r)
-			}
-			p.fn = savedFn
-			params, ok = nil, false
+func (p *parser) parseArrowParams(f *funcNode) (annotated bool) {
+	if f.async {
+		p.next()
+		if p.tok.t == tIdent {
+			t := p.tok
+			p.checkBindingName(t)
+			p.next()
+			f.params = []node{&identNode{nodePos: nodePos{t.pos}, name: t.s}}
+			return false
 		}
-	}()
-	if async {
-		p.next()
 	}
-	if async && p.tok.t == tIdent {
-		params = []node{&identNode{nodePos: nodePos{p.tok.pos}, name: p.tok.s}}
-		p.checkBindingName(p.tok)
-		p.next()
-	} else {
-		p.fn = &fnCtx{async: async, inFunc: true}
-		params = p.parseParams()
-		p.fn = savedFn
+	if p.typeErase && p.is("<") {
+		p.skipTypeParameters()
 	}
-	if !p.is("=>") || p.tok.nl {
-		return nil, false
+	saved := p.fn
+	p.fn = &fnCtx{async: f.async, inFunc: true}
+	f.params = p.parseParams(false)
+	p.fn = saved
+	if p.typeErase && p.is(":") {
+		p.skipReturnAnnotation()
+		return true
 	}
-	return params, true
+	return false
 }
 
 func (p *parser) parseArrowBody(f *funcNode) {
@@ -209,22 +218,24 @@ func (p *parser) parseConditional(noIn bool) node {
 	}
 	pos := p.tok.pos
 	p.next()
-	cons := p.parseAssign(false)
+	cons := p.parseAssignment(false, true)
 	p.expect(":")
 	alt := p.parseAssign(noIn)
 	return &condNode{nodePos{pos}, test, cons, alt}
 }
 
+const relationalPrec = 8
+
 func binPrec(t token, noIn bool) int {
 	if t.t == tKeyword {
 		switch t.s {
 		case "instanceof":
-			return 8
+			return relationalPrec
 		case "in":
 			if noIn {
 				return 0
 			}
-			return 8
+			return relationalPrec
 		}
 		return 0
 	}
@@ -247,7 +258,7 @@ func binPrec(t token, noIn bool) int {
 	case "==", "!=", "===", "!==":
 		return 7
 	case "<", ">", "<=", ">=":
-		return 8
+		return relationalPrec
 	case "<<", ">>", ">>>":
 		return 9
 	case "+", "-":
@@ -272,6 +283,17 @@ func (p *parser) parseBinaryChain(minPrec int, noIn bool) node {
 	left := p.parseUnary()
 	for {
 		p.enter()
+		if p.typeErase && minPrec < relationalPrec && !p.tok.nl && isTypeAssertion(p.tok) {
+			assertion := p.isIdent("as")
+			p.next()
+			if assertion && p.isKw("const") {
+				p.next()
+			} else {
+				p.skipType()
+			}
+			bare = false
+			continue
+		}
 		prec := binPrec(p.tok, noIn)
 		if prec == 0 || prec <= minPrec && !(prec == 12 && minPrec == 12) {
 			return left
@@ -344,6 +366,13 @@ func (p *parser) parseUnaryInner() node {
 	t := p.tok
 	if t.t == tPunct {
 		switch t.s {
+		case "<":
+			if p.typeErase {
+				p.next()
+				p.skipType()
+				p.expectTypeAngle('>')
+				return p.parseUnary()
+			}
 		case "!", "~", "+", "-":
 			p.next()
 			return &unaryNode{nodePos{t.pos}, t.s, p.parseUnary()}
@@ -467,6 +496,8 @@ func (p *parser) parseCallChain(e node, noCall bool) node {
 		p.enter()
 		t := p.tok
 		switch {
+		case p.typeErase && !t.nl && p.eat("!"):
+		case p.typeErase && p.hasTypeAngle('<') && p.tryTypeArguments():
 		case p.is("."):
 			p.next()
 			if p.tok.t == tPrivate {
@@ -483,6 +514,12 @@ func (p *parser) parseCallChain(e node, noCall bool) node {
 			}
 			inChain = true
 			p.next()
+			if p.typeErase && p.hasTypeAngle('<') {
+				p.skipTypeArguments(true)
+				if !p.is("(") {
+					p.unexpected()
+				}
+			}
 			switch {
 			case p.is("("):
 				e = &callNode{nodePos{callPos(e)}, e, p.parseArgs(), true}

@@ -83,6 +83,8 @@ type VM struct {
 	stdout       func(level, text string)
 	coros        map[*coro]struct{}
 	memSample    []metrics.Sample
+
+	typeAnnotations bool
 }
 
 func (vm *VM) alloc(n int) []Value {

@@ -39,6 +39,10 @@ func (p *parser) checkBindingName(t token) {
 func (p *parser) parseBindingElement() node {
 	pos := p.tok.pos
 	target := p.parseBindingTarget()
+	return p.parseBindingDefault(pos, target)
+}
+
+func (p *parser) parseBindingDefault(pos int, target node) node {
 	if p.eat("=") {
 		return &defaultNode{nodePos{pos}, target, p.parseAssign(false)}
 	}

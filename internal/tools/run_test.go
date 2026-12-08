@@ -151,6 +151,18 @@ func TestCellBasics(t *testing.T) {
 	}
 }
 
+func TestCellTypeAnnotations(t *testing.T) {
+	t.Parallel()
+	k := newCellKit(t)
+	k.want(`interface Entry { n: number }
+const entries: Entry[] = [{n: 2}, {n: 3}];
+const pick = <T>(value: T): T => value;
+const total: number = entries.reduce((sum: number, entry: Entry) => sum + pick<number>(entry.n), 0);
+total`, "5")
+	k.want("total + 1", "6")
+	k.wantErr("enum EntryKind { First }", "SyntaxError", "unsupported: TypeScript enum")
+}
+
 func TestCellParallelSleeps(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t)

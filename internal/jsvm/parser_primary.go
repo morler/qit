@@ -192,7 +192,7 @@ func (p *parser) parseObjectProp() *propNode {
 	key, computed, name := p.parsePropertyKey()
 	prop := &propNode{nodePos: nodePos{kp}, key: key, computed: computed}
 	switch {
-	case p.is("("):
+	case p.is("(") || p.typeErase && p.is("<"):
 		f := &funcNode{nodePos: nodePos{kp}, async: async, method: true}
 		if !computed {
 			f.name = key.(*strNode).v

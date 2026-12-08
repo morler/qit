@@ -72,6 +72,16 @@
 // covers arrays, strings, Map, Set and their keys/values/entries iterators;
 // there is no user-defined iterator protocol.
 //
+// Options.TypeAnnotations enables parse-time erasure of TypeScript syntax.
+// It defaults to false. qit's run tool enables it for cells. The parser
+// accepts variable, parameter and return annotations, generic parameters and
+// arguments, type aliases, interfaces, ambient variable and function
+// declarations, and type assertions (as, satisfies, angle brackets and
+// postfix !). Type expressions include union, intersection, conditional,
+// mapped, indexed access, tuple and template literal types. Type names need
+// no runtime binding, and the VM performs no type checking. Enums, namespaces
+// and modules are unsupported and raise a SyntaxError.
+//
 // Unsupported syntax fails at compile time with "SyntaxError: unsupported:
 // <feature>" and a line number: classes, generators, getters and setters,
 // labels, tagged templates other than String.raw, for await, arguments,

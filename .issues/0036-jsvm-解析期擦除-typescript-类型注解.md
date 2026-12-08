@@ -1,7 +1,7 @@
 ---
 id: 36
 title: 'jsvm: 解析期擦除 TypeScript 类型注解'
-status: open
+status: closed
 priority: high
 labels:
     - feature
@@ -10,6 +10,7 @@ relations:
         - 40
 created: "2026-12-08"
 updated: "2026-12-08"
+closed: "2026-12-08"
 ---
 
 来源:对 dquickts(QuickJS fork)实现的分析。jsvm 目前遇到模型写的 TypeScript 风格代码(带类型注解、interface、enum 等)直接 SyntaxError,模型产出容错率低。dquickts 的做法是在解析器内擦除类型,无转译步骤、无外部依赖,完全符合 qit 零依赖哲学。

@@ -14,6 +14,8 @@ type Options struct {
 	MemoryLimit int64
 	MaxDepth    int
 	Stdout      func(level, text string)
+
+	TypeAnnotations bool
 }
 
 var ErrInterrupted = errors.New("interrupted")
@@ -27,7 +29,7 @@ const (
 )
 
 func New(opts Options) *VM {
-	vm := &VM{maxDepth: opts.MaxDepth, memLimit: opts.MemoryLimit, stdout: opts.Stdout, coros: map[*coro]struct{}{}}
+	vm := &VM{maxDepth: opts.MaxDepth, memLimit: opts.MemoryLimit, stdout: opts.Stdout, typeAnnotations: opts.TypeAnnotations, coros: map[*coro]struct{}{}}
 	if vm.maxDepth <= 0 {
 		vm.maxDepth = 2000
 	}
@@ -89,7 +91,7 @@ func (vm *VM) compile(name, src string) (fn *object, err error) {
 	}()
 	src = validUTF8(src)
 	s := newSource(name, src)
-	prog, err := parseProgram(src)
+	prog, err := parseProgram(src, vm.typeAnnotations)
 	if err != nil {
 		return nil, vm.syntaxException(s, err.(*syntaxErr))
 	}

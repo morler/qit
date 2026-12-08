@@ -1,5 +1,12 @@
 package jsvm
 
+func (p *parser) appendStatement(body []node) []node {
+	if p.typeErase && p.eraseTypeDeclaration() {
+		return body
+	}
+	return append(body, p.parseStatement())
+}
+
 func (p *parser) parseStatement() node {
 	p.enter()
 	n := p.parseStatementInner()
@@ -21,6 +28,12 @@ func (p *parser) parseStatementInner() node {
 	case tKeyword:
 		switch t.s {
 		case "var", "const", "let":
+			if p.typeErase && t.s == "const" {
+				nt := p.peek()
+				if nt.t == tKeyword && nt.s == "enum" {
+					p.unsupported(t.pos, "TypeScript const enum declarations")
+				}
+			}
 			d := p.parseVarDecl(false)
 			p.semicolon()
 			return d
@@ -28,6 +41,10 @@ func (p *parser) parseStatementInner() node {
 			return p.parseFunction(true, false, t.pos)
 		case "class":
 			p.unsupported(t.pos, "classes")
+		case "enum":
+			if p.typeErase {
+				p.unsupported(t.pos, "TypeScript enum declarations")
+			}
 		case "if":
 			return p.parseIf()
 		case "for":
@@ -138,7 +155,7 @@ func (p *parser) parseBlock() *blockStmt {
 		if p.tok.t == tEOF {
 			p.unexpected()
 		}
-		body = append(body, p.parseStatement())
+		body = p.appendStatement(body)
 	}
 	p.next()
 	return &blockStmt{nodePos: nodePos{pos}, body: body}
@@ -150,6 +167,14 @@ func (p *parser) parseVarDecl(noIn bool) *varDecl {
 	for {
 		pos := p.tok.pos
 		target := p.parseBindingTarget()
+		if p.typeErase {
+			if _, ident := target.(*identNode); ident && !p.tok.nl && p.eat("!") {
+				p.expect(":")
+				p.skipType()
+			} else {
+				p.skipAnnotation()
+			}
+		}
 		var init node
 		if p.eat("=") {
 			init = p.parseAssign(noIn)
@@ -264,6 +289,9 @@ func (p *parser) parseTry() node {
 		p.next()
 		if p.eat("(") {
 			t.param = p.parseBindingTarget()
+			if p.typeErase {
+				p.skipAnnotation()
+			}
 			p.expect(")")
 		}
 		t.handler = p.parseBlock()
@@ -307,7 +335,7 @@ func (p *parser) parseSwitch() node {
 			if p.tok.t == tEOF {
 				p.unexpected()
 			}
-			c.body = append(c.body, p.parseStatement())
+			c.body = p.appendStatement(c.body)
 		}
 		s.cases = append(s.cases, c)
 	}
@@ -338,26 +366,50 @@ func (p *parser) parseFuncRest(f *funcNode) {
 	saved, sl, ss := p.fn, p.loops, p.switches
 	p.fn = &fnCtx{async: f.async, inFunc: true}
 	p.loops, p.switches = 0, 0
-	f.params = p.parseParams()
+	if p.typeErase && p.is("<") {
+		p.skipTypeParameters()
+	}
+	f.params = p.parseParams(p.typeErase)
+	if p.typeErase {
+		p.skipReturnAnnotation()
+	}
 	f.body = p.parseFuncBody()
 	f.end = p.prevEnd
 	p.fn, p.loops, p.switches = saved, sl, ss
 }
 
-func (p *parser) parseParams() []node {
+func (p *parser) parseParams(allowThis bool) []node {
 	p.expect("(")
+	if allowThis && p.isKw("this") {
+		p.next()
+		p.expect(":")
+		p.skipType()
+		if !p.is(")") {
+			p.expect(",")
+		}
+	}
 	var params []node
 	for !p.is(")") {
 		if p.is("...") {
 			rp := p.tok.pos
 			p.next()
-			params = append(params, &restNode{nodePos{rp}, p.parseBindingTarget()})
+			target := p.parseBindingTarget()
+			if p.typeErase {
+				p.skipAnnotation()
+			}
+			params = append(params, &restNode{nodePos{rp}, target})
 			if !p.is(")") {
 				p.fail(p.tok.pos, "Rest parameter must be last formal parameter")
 			}
 			break
 		}
-		params = append(params, p.parseBindingElement())
+		pos := p.tok.pos
+		target := p.parseBindingTarget()
+		if p.typeErase {
+			p.eat("?")
+			p.skipAnnotation()
+		}
+		params = append(params, p.parseBindingDefault(pos, target))
 		if !p.is(")") {
 			p.expect(",")
 		}
@@ -373,7 +425,7 @@ func (p *parser) parseFuncBody() []node {
 		if p.tok.t == tEOF {
 			p.unexpected()
 		}
-		body = append(body, p.parseStatement())
+		body = p.appendStatement(body)
 	}
 	p.next()
 	return body
