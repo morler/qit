@@ -14,14 +14,16 @@ import (
 )
 
 type subagentArgs struct {
-	Prompt  string `json:"prompt"`
-	Profile string `json:"profile"`
-	Effort  string `json:"effort"`
-	Inspect bool   `json:"inspect"`
+	Prompt  string          `json:"prompt"`
+	Profile string          `json:"profile"`
+	Effort  string          `json:"effort"`
+	Inspect bool            `json:"inspect"`
+	Timeout json.RawMessage `json:"timeout"`
 }
 
 const (
 	SubagentTimeout     = 30 * time.Minute
+	maxSubagentSeconds  = int(SubagentTimeout / time.Second)
 	maxSessionSubagents = 20
 )
 
@@ -60,7 +62,7 @@ func subagentMenu(choices []config.SubagentChoice) string {
 }
 
 func subagentDoc(choices []config.SubagentChoice) string {
-	return "subagent(prompt, {profile, effort, inspect}) → string — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session; the run timeout pauses while a subagent runs (each has its own " + strconv.Itoa(int(SubagentTimeout.Minutes())) + " minute limit). profile defaults to the first one below, effort to the profile's own.\n  Profiles:\n" + subagentMenu(choices)
+	return "subagent(prompt, {profile, effort, inspect, timeout}) → string — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session. The run timeout pauses while subagents run. Set timeout to 1–" + strconv.Itoa(maxSubagentSeconds) + " whole seconds to limit this call independently (default: " + strconv.Itoa(int(SubagentTimeout.Minutes())) + " minutes). Use 60–90 seconds for quick read-only exploration. profile defaults to the first one below, effort to the profile's own.\n  Profiles:\n" + subagentMenu(choices)
 }
 
 func Subagent(choices []config.SubagentChoice) *Function {
@@ -75,7 +77,7 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			Name:     "subagent",
 			Params:   []string{"prompt"},
 			Required: 1,
-			Options:  []string{"profile", "effort", "inspect"},
+			Options:  []string{"profile", "effort", "inspect", "timeout"},
 			Doc:      subagentDoc(choices),
 		},
 		Label: func(env *Env, in json.RawMessage) string {
@@ -102,7 +104,13 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			if a.Effort != "" && !slices.Contains(config.Efforts, a.Effort) {
 				return errResult("unknown effort %q: use one of %s", a.Effort, strings.Join(config.Efforts, ", "))
 			}
-			answer, err := env.Subagent(ctx, subagentTask(choices[i], a), progress)
+			var seconds int
+			if a.Timeout != nil && (json.Unmarshal(a.Timeout, &seconds) != nil || seconds < 1 || seconds > maxSubagentSeconds) {
+				return errResult("timeout must be an integer from 1 to %d seconds", maxSubagentSeconds)
+			}
+			task := subagentTask(choices[i], a)
+			task.Timeout = time.Duration(seconds) * time.Second
+			answer, err := env.Subagent(ctx, task, progress)
 			if err != nil {
 				return errResult("subagent failed: %v", err)
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"github.com/paul-nameless/qit/internal/session"
 	"github.com/paul-nameless/qit/internal/strutil"
 	"github.com/paul-nameless/qit/internal/tools"
+	"golang.org/x/sys/unix"
 )
 
 func TestSubagentQuotaResumesAfterCompaction(t *testing.T) {
@@ -250,6 +252,58 @@ func TestSubagentTimeoutKeepsFinalAnswer(t *testing.T) {
 				t.Fatalf("answer %q err %v", answer, err)
 			}
 		})
+	}
+}
+
+func TestSubagentExplicitTimeoutDoesNotCancelSibling(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	script := filepath.Join(dir, "qit")
+	if err := unix.Mkfifo(script+".gate", 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, []byte("cat \"$0.out\"\nif [ \"$2\" = slow ]; then exec cat \"$0.gate\"; fi\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	answer := llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "answer"}}}
+	stream := entryLines(t, session.Entry{Type: session.TypeActivity, Activity: &session.Activity{Kind: tools.ActivityTool, Text: "started"}}, session.Entry{Type: session.TypeMessage, Message: &answer})
+	if err := os.WriteFile(script+".out", []byte(stream), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Cwd: dir, Exe: "/bin/sh", ExeArgs: []string{script}, Grace: 100 * time.Millisecond}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ready, release, sibling := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		got, err := r.Run(ctx, tools.SubagentTask{Prompt: "sibling"}, func(string) {
+			close(ready)
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		})
+		if err == nil && got != "answer" {
+			err = fmt.Errorf("answer %q, want answer", got)
+		}
+		sibling <- err
+	}()
+	defer func() {
+		close(release)
+		if err := <-sibling; err != nil {
+			t.Errorf("sibling failed: %v", err)
+		}
+	}()
+	select {
+	case <-ready:
+	case <-ctx.Done():
+		t.Fatal("sibling did not start")
+	}
+	got, err := r.Run(ctx, tools.SubagentTask{Prompt: "slow", Timeout: time.Second}, func(string) {})
+	if got != "" || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "timed out after 1s") {
+		t.Errorf("answer %q, error %v; want an explicit timeout error", got, err)
+	}
+	if ctx.Err() != nil {
+		t.Errorf("parent context expired: %v", ctx.Err())
 	}
 }
 

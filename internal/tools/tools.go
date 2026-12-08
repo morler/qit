@@ -95,6 +95,7 @@ type SubagentTask struct {
 	Model   string
 	Effort  string
 	Inspect bool
+	Timeout time.Duration
 }
 
 type SubagentFunc func(ctx context.Context, task SubagentTask, progress func(string)) (string, error)
