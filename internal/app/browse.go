@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sort"
@@ -16,42 +17,64 @@ func browseFiles(ed *ui.Editor, cwd string) (string, bool) {
 	return browse(ed, cwd, nil)
 }
 
+type browseFS struct {
+	readDir func(string) ([]os.DirEntry, error)
+	stat    func(string) (os.FileInfo, error)
+}
+
+var browseSlots = make(chan struct{}, 4)
+
 func browse(ed *ui.Editor, cwd string, onSpace func(string)) (string, bool) {
+	return browseWith(ed, cwd, onSpace, browseFS{os.ReadDir, os.Stat}, browseDirTimeout)
+}
+
+func browseWith(ed *ui.Editor, cwd string, onSpace func(string), fs browseFS, timeout time.Duration) (string, bool) {
 	var items []ui.PickItem
 	dir := cwd
-	list := func(d string) *ui.PickList {
-		dir = d
-		items = readDir(d, browseDirTimeout)
+	list := func(d string, check bool) *ui.PickList {
 		prefix := "@ "
 		if rel := relPath(cwd, d); rel != "." {
 			prefix += strings.TrimSuffix(rel, "/") + "/"
 		}
-		return &ui.PickList{Prompt: prefix, Items: items}
+		return &ui.PickList{Prompt: prefix, Load: func(ctx context.Context) func() *ui.PickList {
+			select {
+			case browseSlots <- struct{}{}:
+				defer func() { <-browseSlots }()
+			case <-ctx.Done():
+				return nil
+			}
+			if ctx.Err() != nil || (check && !fs.isDir(d)) {
+				return nil
+			}
+			entries := fs.list(ctx, d)
+			return func() *ui.PickList {
+				dir, items = d, entries.Items
+				entries.Prompt = prefix
+				return entries
+			}
+		}}
 	}
 	resolve := func(q string) *ui.PickList {
 		q = strings.TrimSpace(strings.TrimLeft(q, "@"))
 		if q == "" || !strings.HasSuffix(q, "/") {
 			return nil
 		}
-		p := filepath.Join(dir, strings.TrimSuffix(q, "/"))
-		if !isBrowseDir(p) {
-			return nil
-		}
-		return list(p)
+		return list(filepath.Join(dir, strings.TrimSuffix(q, "/")), true)
 	}
 	opts := ui.PickOptions{
-		OnFilter: resolve,
+		LoadTimeout: timeout,
+		OnFilter:    resolve,
 		OnPick: func(i int) *ui.PickList {
 			if !strings.HasSuffix(items[i].Name, "/") {
 				return nil
 			}
-			return list(filepath.Join(dir, items[i].Name))
+			return list(filepath.Join(dir, items[i].Name), false)
 		},
 		OnBack: func() *ui.PickList {
 			if filepath.Dir(dir) == dir {
 				return nil
 			}
-			return list(filepath.Dir(dir))
+			return list(filepath.Dir(dir), false)
 		},
 	}
 	var space bool
@@ -59,7 +82,7 @@ func browse(ed *ui.Editor, cwd string, onSpace func(string)) (string, bool) {
 	if onSpace != nil {
 		opts.OnSpace = func(q string) { space, query = true, q }
 	}
-	i, ok, _ := ed.Pick(*list(cwd), opts)
+	i, ok, _ := ed.Pick(*list(cwd, false), opts)
 	if space {
 		if dir != cwd {
 			prefix := strings.TrimSuffix(relPath(cwd, dir), "/") + "/"
@@ -80,39 +103,30 @@ func browse(ed *ui.Editor, cwd string, onSpace func(string)) (string, bool) {
 	return path, true
 }
 
-func readDir(dir string, timeout time.Duration) []ui.PickItem {
-	deadline := time.Time{}
-	if timeout > 0 {
-		deadline = time.Now().Add(timeout)
+func (fs browseFS) list(ctx context.Context, dir string) *ui.PickList {
+	if ctx.Err() != nil {
+		return &ui.PickList{}
 	}
-	des, err := os.ReadDir(dir)
+	des, err := fs.readDir(dir)
 	if err != nil {
-		return []ui.PickItem{{Name: "unreadable directory"}}
+		return &ui.PickList{Status: "unreadable directory"}
 	}
 	items := make([]ui.PickItem, 0, len(des))
 	for _, de := range des {
-		if !deadline.IsZero() && time.Now().After(deadline) {
-			return []ui.PickItem{{Name: "directory listing timed out"}}
+		if ctx.Err() != nil {
+			return &ui.PickList{}
 		}
 		item := ui.PickItem{Name: de.Name()}
-		if isDirEntry(dir, de) {
+		if de.IsDir() || (de.Type()&os.ModeSymlink != 0 && fs.isDir(filepath.Join(dir, de.Name()))) {
 			item = ui.PickItem{Name: de.Name() + "/", Color: ui.Blue}
 		}
 		items = append(items, item)
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Color != "" && items[j].Color == "" })
-	return items
+	return &ui.PickList{Items: items}
 }
 
-func isBrowseDir(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
-}
-
-func isDirEntry(dir string, de os.DirEntry) bool {
-	if de.Type()&os.ModeSymlink == 0 {
-		return de.IsDir()
-	}
-	st, err := os.Stat(filepath.Join(dir, de.Name()))
+func (fs browseFS) isDir(p string) bool {
+	st, err := fs.stat(p)
 	return err == nil && st.IsDir()
 }

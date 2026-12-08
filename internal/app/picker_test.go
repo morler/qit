@@ -187,8 +187,8 @@ func TestFilePickerSpaceReturnsToPrompt(t *testing.T) {
 			if want := "请看 " + c.want + " 请说明这份文件"; err != nil || edLine != want {
 				t.Fatalf("submitted %q, %v; want %q", edLine, err, want)
 			}
-			if len(ed.T.Keys) != 1 {
-				t.Fatal("the first Enter should submit the message")
+			if line, err := ed.ReadLine("> ", "next"); line != "next" || err != nil {
+				t.Fatalf("the second Enter should submit the next line: %q, %v", line, err)
 			}
 		})
 	}

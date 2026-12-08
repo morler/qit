@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func pickEditor(t *testing.T, keys ...Key) *Editor {
@@ -197,6 +200,30 @@ func TestPickEnterOnNoMatchWithoutFilterCancels(t *testing.T) {
 	}); ok {
 		t.Errorf("enter on no match with a nil-resolving filter should cancel: %d %v", i, ok)
 	}
+}
+
+func TestPickLoadTimesOutBeforeIOFinishes(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		in := pickInput{editor: pickEditor(t)}
+		release := make(chan struct{})
+		defer close(release)
+		list := &PickList{Load: func(context.Context) func() *PickList {
+			<-release
+			return func() *PickList {
+				t.Error("late result applied")
+				return &PickList{Items: items("late")}
+			}
+		}}
+		start := time.Now()
+		loaded, status, canceled := in.load(list, time.Second, func() {})
+		if loaded != nil || canceled || status != "directory listing timed out" {
+			t.Fatalf("load returned %v, %q, %v", loaded, status, canceled)
+		}
+		if elapsed := time.Since(start); elapsed != time.Second {
+			t.Fatalf("load took %v, want 1s", elapsed)
+		}
+	})
 }
 
 func TestPickFrame(t *testing.T) {

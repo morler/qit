@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"context"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -17,15 +19,18 @@ type PickItem struct {
 type PickList struct {
 	Prompt string
 	Items  []PickItem
+	Status string
+	Load   func(context.Context) func() *PickList
 }
 
 type PickOptions struct {
-	SearchDesc bool
-	OnPick     func(i int) *PickList
-	OnBack     func() *PickList
-	OnFilter   func(q string) *PickList
-	OnErase    func()
-	OnSpace    func(query string)
+	LoadTimeout time.Duration
+	SearchDesc  bool
+	OnPick      func(i int) *PickList
+	OnBack      func() *PickList
+	OnFilter    func(q string) *PickList
+	OnErase     func()
+	OnSpace     func(query string)
 }
 
 type match struct {
@@ -36,6 +41,7 @@ type match struct {
 
 type pickState struct {
 	prompt string
+	status string
 	items  []PickItem
 	opts   PickOptions
 	query  []rune
@@ -48,21 +54,52 @@ type pickState struct {
 const pickNameMax = 24
 
 func (e *Editor) Pick(list PickList, opts PickOptions) (i int, ok, completed bool) {
-	if len(list.Items) == 0 && opts.OnBack == nil {
+	if len(list.Items) == 0 && list.Load == nil && opts.OnBack == nil {
 		return -1, false, false
 	}
 	st := &pickState{opts: opts}
-	st.show(&list)
+	if list.Load == nil {
+		st.show(&list)
+	}
+	st.prompt = list.Prompt
 	old, oldFinal := e.P.SetPrompt(func(width, height int) Frame { return st.frame(e.P, width, height) }, nil)
 	defer e.P.SetPrompt(old, oldFinal)
 	drain(e.Interrupt)
-	for {
-		var k Key
-		select {
-		case <-e.Interrupt:
-			return -1, false, false
-		case k = <-e.T.Keys:
+	in := pickInput{editor: e, queued: e.pendingKeys}
+	e.pendingKeys = nil
+	defer func() {
+		if in.eof {
+			in.queued = append(in.queued, Key{Kind: KeyEOF})
 		}
+		e.pendingKeys = in.queued
+	}()
+	var next *PickList
+	if list.Load != nil {
+		next = &list
+	}
+	clearQuery, cancelOnMiss := false, false
+	for {
+		if next != nil {
+			loaded, status, canceled := in.load(next, opts.LoadTimeout, func() {
+				e.P.Locked(func() { st.status = "loading…" })
+				e.P.RenderPrompt()
+			})
+			if canceled || (loaded == nil && status == "" && cancelOnMiss) {
+				return -1, false, false
+			}
+			e.P.Locked(func() {
+				st.status = status
+				if loaded != nil {
+					if clearQuery {
+						st.query = nil
+					}
+					st.show(loaded)
+				}
+			})
+		}
+		next, clearQuery, cancelOnMiss = nil, false, false
+		e.P.RenderPrompt()
+		k := in.key()
 		if opts.OnSpace != nil && k.Kind == KeyRune && unicode.IsSpace(k.Rune) {
 			if i, ok := st.selected(); ok && len(st.query) > 0 {
 				return i, true, false
@@ -76,49 +113,124 @@ func (e *Editor) Pick(list PickList, opts PickOptions) (i int, ok, completed boo
 		case KeyEnter, KeyTab:
 			i, ok := st.selected()
 			if !ok {
-				if st.opts.OnFilter == nil {
+				if opts.OnFilter == nil {
 					continue
 				}
-				next := st.opts.OnFilter(string(st.query))
+				next = opts.OnFilter(string(st.query))
 				if next == nil {
 					return -1, false, false
 				}
-				e.P.Locked(func() { st.query = nil; st.show(next) })
-			} else if k.Kind == KeyTab || st.opts.OnPick == nil {
+				clearQuery, cancelOnMiss = true, true
+			} else if k.Kind == KeyTab || opts.OnPick == nil {
 				return i, true, k.Kind == KeyTab
-			} else {
-				next := st.opts.OnPick(i)
-				if next == nil {
-					return i, true, false
-				}
-				e.P.Locked(func() { st.show(next) })
+			} else if next = opts.OnPick(i); next == nil {
+				return i, true, false
 			}
 		case KeyLeft, KeyBackspace:
-			if st.opts.OnBack != nil && len(st.query) == 0 {
-				if next := st.opts.OnBack(); next != nil {
-					e.P.Locked(func() { st.show(next) })
-				}
+			if opts.OnBack != nil && len(st.query) == 0 {
+				next = opts.OnBack()
 				break
 			}
-			if k.Kind == KeyBackspace && len(st.query) == 0 && st.opts.OnErase != nil {
-				st.opts.OnErase()
+			if k.Kind == KeyBackspace && len(st.query) == 0 && opts.OnErase != nil {
+				opts.OnErase()
 				return -1, false, false
 			}
 			fallthrough
 		default:
 			e.P.Locked(func() { st.key(k) })
-			if st.opts.OnFilter != nil {
-				if list := st.opts.OnFilter(string(st.query)); list != nil {
-					st.query = nil
-					st.show(list)
+			if opts.OnFilter != nil {
+				next = opts.OnFilter(string(st.query))
+				clearQuery = true
+			}
+		}
+	}
+}
+
+type pickInput struct {
+	editor *Editor
+	queued []Key
+	eof    bool
+}
+
+func (in *pickInput) key() Key {
+	select {
+	case <-in.editor.Interrupt:
+		in.queued = nil
+		return Key{Kind: KeyEsc}
+	default:
+	}
+	if len(in.queued) > 0 {
+		k := in.queued[0]
+		in.queued[0] = Key{}
+		in.queued = in.queued[1:]
+		return k
+	}
+	if in.eof {
+		in.eof = false
+		return Key{Kind: KeyEOF}
+	}
+	select {
+	case <-in.editor.Interrupt:
+		return Key{Kind: KeyEsc}
+	case k := <-in.editor.T.Keys:
+		return k
+	}
+}
+
+func (in *pickInput) load(list *PickList, timeout time.Duration, loading func()) (*PickList, string, bool) {
+	if list.Load == nil {
+		return list, "", false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	result := make(chan func() *PickList, 1)
+	go func() { result <- list.Load(ctx) }()
+	loading()
+	timedOut := func() (*PickList, string, bool) {
+		in.queued = nil
+		return nil, "directory listing timed out", false
+	}
+	keys := in.editor.T.Keys
+	for {
+		if in.eof {
+			if len(in.queued) == 0 {
+				in.eof = false
+				return nil, "", true
+			}
+			keys = nil
+		}
+		select {
+		case <-ctx.Done():
+			return timedOut()
+		case apply := <-result:
+			if ctx.Err() != nil {
+				return timedOut()
+			}
+			if apply == nil {
+				return nil, "", false
+			}
+			return apply(), "", false
+		case <-in.editor.Interrupt:
+			in.queued = nil
+			return nil, "", true
+		case k := <-keys:
+			switch k.Kind {
+			case KeyEsc:
+				in.queued = nil
+				return nil, "", true
+			case KeyEOF:
+				in.eof = true
+			default:
+				if len(in.queued) < 256 {
+					in.queued = append(in.queued, k)
 				}
 			}
 		}
-		e.P.RenderPrompt()
 	}
 }
 
 func (st *pickState) show(list *PickList) {
+	st.status = list.Status
 	if list.Prompt != st.prompt {
 		st.prompt, st.query, st.cur, st.top = list.Prompt, nil, 0, 0
 	}
@@ -225,7 +337,11 @@ func (st *pickState) frame(p *Printer, width, height int) Frame {
 	st.top = scrollTop(st.top, st.cur, len(st.found), list)
 	head := strings.Map(printable, st.prompt+string(st.query))
 	rows := []string{truncateVisible(head, width-1)}
-	rows = append(rows, p.Color(Dim, "  "+strconv.Itoa(len(st.found))+"/"+strconv.Itoa(len(st.items))))
+	status := st.status
+	if status == "" {
+		status = strconv.Itoa(len(st.found)) + "/" + strconv.Itoa(len(st.items))
+	}
+	rows = append(rows, p.Color(Dim, truncateVisible("  "+status, width-1)))
 	for i := st.top; i < st.top+list && i < len(st.found); i++ {
 		rows = append(rows, truncateVisible(st.row(p, st.found[i], i == st.cur), width-1))
 	}

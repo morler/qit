@@ -36,7 +36,8 @@ type Editor struct {
 	histPath  string
 	history   []string
 	// runEditor replaces the +$EDITOR+ round trip in tests.
-	runEditor func(string) (string, error)
+	runEditor   func(string) (string, error)
+	pendingKeys []Key
 }
 
 func NewEditor(t *Terminal, p *Printer, histPath string) *Editor {
@@ -150,6 +151,15 @@ const (
 
 // nextEvent waits for the next key press, wake-up or interrupt.
 func (e *Editor) nextEvent() (Key, editorEvent) {
+	if len(e.pendingKeys) > 0 {
+		select {
+		case <-e.Interrupt:
+			return Key{}, eventInterrupt
+		default:
+		}
+		k, _ := e.popPendingKey()
+		return k, eventKey
+	}
 	select {
 	case <-e.Interrupt:
 		return Key{}, eventInterrupt
@@ -158,6 +168,16 @@ func (e *Editor) nextEvent() (Key, editorEvent) {
 	case k := <-e.T.Keys:
 		return k, eventKey
 	}
+}
+
+func (e *Editor) popPendingKey() (Key, bool) {
+	if len(e.pendingKeys) == 0 {
+		return Key{}, false
+	}
+	k := e.pendingKeys[0]
+	e.pendingKeys[0] = Key{}
+	e.pendingKeys = e.pendingKeys[1:]
+	return k, true
 }
 
 // clearLine empties a non-empty line and reports whether it did.
@@ -238,7 +258,7 @@ func (e *Editor) lineEmptyAfterDrain(st *lineState) bool {
 	e.P.Locked(func() { empty = len(st.buf) == 0 })
 	if empty {
 		time.Sleep(20 * time.Millisecond)
-		empty = len(e.T.Keys) == 0
+		empty = e.keysEmpty()
 	}
 	return empty
 }
@@ -285,7 +305,11 @@ func (e *Editor) quiet(st *lineState, cond func() bool) bool {
 		return false
 	}
 	time.Sleep(20 * time.Millisecond)
-	return len(e.T.Keys) == 0
+	return e.keysEmpty()
+}
+
+func (e *Editor) keysEmpty() bool {
+	return len(e.pendingKeys) == 0 && len(e.T.Keys) == 0
 }
 
 func (e *Editor) apply(st *lineState, k Key, histIdx *int, draft *string) {
@@ -502,45 +526,59 @@ func (e *Editor) Collect(ctx context.Context, initial string, s Steer) string {
 	e.P.SetDraft(string(buf))
 	defer e.P.SetDraft("")
 	for {
-		select {
-		case <-ctx.Done():
+		k, ok := e.collectKey(ctx)
+		if !ok {
 			return string(buf)
-		case k := <-e.T.Keys:
-			switch k.Kind {
-			case KeyRune:
-				buf = append(buf, k.Rune)
-			case KeyPaste:
-				buf = append(buf, []rune(e.pasteText(k.Text))...)
-			case KeyNewline:
-				buf = append(buf, '\n')
-			case KeyBackspace:
-				if len(buf) > 0 {
-					buf = buf[:len(buf)-1]
-				}
-			case KeyKillLine:
-				buf = nil
-			case KeyKillWord:
-				buf = buf[:wordLeft(buf, len(buf))]
-			case KeyEnter:
-				if strings.TrimSpace(string(buf)) != "" {
-					s.OnQueue(string(buf))
-					buf = nil
-				}
-			case KeyEsc:
-				s.OnCancel()
-			case KeyModeToggle:
-				s.OnToggle()
-			case KeyCopyID:
-				if e.OnCopyID != nil {
-					e.OnCopyID()
-				}
-			case KeyEOF:
-				if len(buf) == 0 {
-					s.OnCancel()
-				}
-			}
-			e.P.SetDraft(string(buf))
 		}
+		switch k.Kind {
+		case KeyRune:
+			buf = append(buf, k.Rune)
+		case KeyPaste:
+			buf = append(buf, []rune(e.pasteText(k.Text))...)
+		case KeyNewline:
+			buf = append(buf, '\n')
+		case KeyBackspace:
+			if len(buf) > 0 {
+				buf = buf[:len(buf)-1]
+			}
+		case KeyKillLine:
+			buf = nil
+		case KeyKillWord:
+			buf = buf[:wordLeft(buf, len(buf))]
+		case KeyEnter:
+			if strings.TrimSpace(string(buf)) != "" {
+				s.OnQueue(string(buf))
+				buf = nil
+			}
+		case KeyEsc:
+			s.OnCancel()
+		case KeyModeToggle:
+			s.OnToggle()
+		case KeyCopyID:
+			if e.OnCopyID != nil {
+				e.OnCopyID()
+			}
+		case KeyEOF:
+			if len(buf) == 0 {
+				s.OnCancel()
+			}
+		}
+		e.P.SetDraft(string(buf))
+	}
+}
+
+func (e *Editor) collectKey(ctx context.Context) (Key, bool) {
+	if ctx.Err() != nil {
+		return Key{}, false
+	}
+	if k, ok := e.popPendingKey(); ok {
+		return k, true
+	}
+	select {
+	case <-ctx.Done():
+		return Key{}, false
+	case k := <-e.T.Keys:
+		return k, true
 	}
 }
 

@@ -1,11 +1,14 @@
 package app
 
 import (
+	"context"
 	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/paul-nameless/qit/internal/ui"
 )
@@ -51,7 +54,8 @@ func browseTree(t *testing.T) string {
 
 func TestReadDirListsEverythingFoldersFirst(t *testing.T) {
 	var names []string
-	for _, it := range readDir(browseTree(t), 0) {
+	fs := browseFS{os.ReadDir, os.Stat}
+	for _, it := range fs.list(context.Background(), browseTree(t)).Items {
 		names = append(names, it.Name)
 	}
 	if got := strings.Join(names, ","); got != "b dir/,link/,sub/,.hidden,a.txt" {
@@ -82,14 +86,15 @@ func TestBrowseResolve(t *testing.T) {
 	dir := browseTree(t)
 	// resolve is a closure inside browseFiles; test it indirectly via browseFiles
 	// but also verify the path resolution logic directly
+	fs := browseFS{os.ReadDir, os.Stat}
 	sub := filepath.Join(dir, "sub")
-	if !isBrowseDir(sub) {
+	if !fs.isDir(sub) {
 		t.Fatal("sub should be a dir")
 	}
-	if isBrowseDir(filepath.Join(dir, "nope")) {
+	if fs.isDir(filepath.Join(dir, "nope")) {
 		t.Error("nope should not be a dir")
 	}
-	if isBrowseDir(filepath.Join(dir, "a.txt")) {
+	if fs.isDir(filepath.Join(dir, "a.txt")) {
 		t.Error("a.txt is not a dir")
 	}
 	// filepath.Join cleans dot segments
@@ -136,6 +141,91 @@ func TestBrowseFiles(t *testing.T) {
 	if _, ok := browseFiles(keyEditor(t, ui.Key{Kind: ui.KeyEsc}), dir); ok {
 		t.Error("esc should cancel")
 	}
+}
+
+func TestBrowseCancelsBlockedIO(t *testing.T) {
+	t.Parallel()
+	dir := browseTree(t)
+	for _, op := range []string{"read", "path check", "symlink check"} {
+		t.Run(op, func(t *testing.T) {
+			t.Parallel()
+			ed := keyEditor(t)
+			synctest.Test(t, func(t *testing.T) {
+				ed.T.Keys = make(chan ui.Key, 8)
+				ed.Interrupt = make(chan struct{}, 1)
+				started, release := make(chan struct{}), make(chan struct{})
+				defer close(release)
+				block := func() { close(started); <-release }
+				fs := browseFS{os.ReadDir, os.Stat}
+				switch op {
+				case "read":
+					fs.readDir = func(p string) ([]os.DirEntry, error) { block(); return os.ReadDir(p) }
+				case "path check":
+					for _, k := range runes("sub/") {
+						ed.T.Keys <- k
+					}
+					fs.stat = func(p string) (os.FileInfo, error) {
+						if p == filepath.Join(dir, "sub") {
+							block()
+						}
+						return os.Stat(p)
+					}
+				case "symlink check":
+					fs.stat = func(p string) (os.FileInfo, error) { block(); return os.Stat(p) }
+				}
+				go func() {
+					<-started
+					if op == "symlink check" {
+						ed.Interrupt <- struct{}{}
+					} else {
+						ed.T.Keys <- ui.Key{Kind: ui.KeyEsc}
+					}
+				}()
+				start := time.Now()
+				if path, ok := browseWith(ed, dir, nil, fs, browseDirTimeout); ok || path != "" {
+					t.Fatalf("canceled browse returned %q, %v", path, ok)
+				}
+				if time.Since(start) != 0 {
+					t.Fatal("cancellation waited for the deadline")
+				}
+			})
+		})
+	}
+}
+
+func TestBrowseTimeoutKeepsCurrentDirectory(t *testing.T) {
+	t.Parallel()
+	dir := browseTree(t)
+	ed := keyEditor(t)
+	synctest.Test(t, func(t *testing.T) {
+		ed.T.Keys = make(chan ui.Key, 16)
+		ed.Interrupt = make(chan struct{}, 1)
+		started, release := make(chan struct{}), make(chan struct{})
+		fs := browseFS{os.ReadDir, func(p string) (os.FileInfo, error) {
+			if p == filepath.Join(dir, "sub") {
+				close(started)
+				<-release
+			}
+			return os.Stat(p)
+		}}
+		for _, k := range runes("sub/") {
+			ed.T.Keys <- k
+		}
+		go func() {
+			<-started
+			<-time.After(browseDirTimeout + time.Millisecond)
+			close(release)
+			synctest.Wait()
+			ed.T.Keys <- ui.Key{Kind: ui.KeyKillLine}
+			for _, k := range runes("a.txt") {
+				ed.T.Keys <- k
+			}
+			ed.T.Keys <- ui.Key{Kind: ui.KeyEnter}
+		}()
+		if path, ok := browseWith(ed, dir, nil, fs, browseDirTimeout); !ok || path != "a.txt" {
+			t.Fatalf("after timed-out navigation got %q, %v; want a.txt", path, ok)
+		}
+	})
 }
 
 func TestPickLine(t *testing.T) {
