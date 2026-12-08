@@ -21,6 +21,7 @@ func (c *compiler) template(t *tmplNode) expr {
 		parts := buf[:0]
 		n := fixed
 		for _, e := range exprs {
+			f.vm.checkInterrupt()
 			s := f.vm.toString(e(f))
 			n += len(s)
 			parts = append(parts, s)
@@ -69,6 +70,7 @@ func (c *compiler) arrayLit(t *arrayNode) expr {
 		return func(f *frame) Value {
 			vals := make([]Value, len(elems))
 			for i, e := range elems {
+				f.vm.checkInterrupt()
 				vals[i] = e(f)
 			}
 			a := f.vm.newArray(vals)
@@ -80,6 +82,7 @@ func (c *compiler) arrayLit(t *arrayNode) expr {
 		vals := make([]Value, 0, len(elems))
 		vm := f.vm
 		for i, e := range elems {
+			vm.checkInterrupt()
 			v := e(f)
 			if spread[i] {
 				if o, ok := v.r.(*object); ok && o.class == classArray {
@@ -87,6 +90,7 @@ func (c *compiler) arrayLit(t *arrayNode) expr {
 					continue
 				}
 				vm.iterate(v, func(x Value) bool {
+					vm.checkInterrupt()
 					vals = vm.appendV(vals, x)
 					return true
 				})
@@ -149,6 +153,7 @@ func (c *compiler) objectLit(t *objectNode) expr {
 		o := vm.newObject()
 		vm.track(80 + 32*len(parts))
 		for _, p := range parts {
+			vm.checkInterrupt()
 			switch {
 			case p.spread:
 				vm.copyDataProps(o, p.value(f), nil)
@@ -200,6 +205,7 @@ func (c *compiler) staticObject(t *objectNode) expr {
 		return func(f *frame) Value {
 			o := f.vm.newObject()
 			for i, e := range vals {
+				f.vm.checkInterrupt()
 				o.setOwn(keys[i], e(f))
 			}
 			return objV(o)
@@ -209,6 +215,7 @@ func (c *compiler) staticObject(t *objectNode) expr {
 	return func(f *frame) Value {
 		slots := make([]Value, n)
 		for i, e := range vals {
+			f.vm.checkInterrupt()
 			slots[i] = e(f)
 		}
 		f.vm.track(size)

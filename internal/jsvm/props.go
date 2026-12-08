@@ -437,6 +437,7 @@ func (vm *VM) copyDataProps(dst *object, src Value, exclude []propKey) {
 			return
 		}
 		for _, k := range r.ownKeys(true) {
+			vm.checkInterrupt()
 			if containsKey(exclude, k) {
 				continue
 			}
@@ -450,6 +451,7 @@ func (vm *VM) copyDataProps(dst *object, src Value, exclude []propKey) {
 	case *jstr:
 		n := r.length()
 		for i := range n {
+			vm.checkInterrupt()
 			k := strKey(strconv.Itoa(i))
 			if !containsKey(exclude, k) {
 				vm.defineOwn(dst, k, r.substr(i, i+1))

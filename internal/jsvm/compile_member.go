@@ -112,6 +112,7 @@ func (c *compiler) args(list []node) (func(f *frame) []Value, bool) {
 		return func(f *frame) []Value {
 			argv := f.vm.alloc(n)
 			for i, e := range exprs {
+				f.vm.checkInterrupt()
 				argv[i] = e(f)
 			}
 			return argv
@@ -121,6 +122,7 @@ func (c *compiler) args(list []node) (func(f *frame) []Value, bool) {
 		var argv []Value
 		vm := f.vm
 		for i, e := range exprs {
+			vm.checkInterrupt()
 			v := e(f)
 			if isSpread[i] {
 				if o, ok := v.r.(*object); ok && o.class == classArray {
@@ -128,6 +130,7 @@ func (c *compiler) args(list []node) (func(f *frame) []Value, bool) {
 					continue
 				}
 				vm.iterate(v, func(x Value) bool {
+					vm.checkInterrupt()
 					argv = vm.appendV(argv, x)
 					return true
 				})

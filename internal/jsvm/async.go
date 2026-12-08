@@ -67,7 +67,6 @@ func (vm *VM) runAsyncFrame(co *coro, fo *object, cl *closure, this Value, args 
 	if vm.depth >= vm.maxDepth {
 		vm.throwError("RangeError", "Maximum call stack size exceeded")
 	}
-	vm.checkInterrupt()
 	f := &frame{vm: vm, code: code, fnObj: fo, ups: cl.ups, parent: vm.top, co: co}
 	if code.arrow {
 		f.this = cl.this

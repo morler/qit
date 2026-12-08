@@ -74,6 +74,7 @@ type VM struct {
 	depth        int
 	maxDepth     int
 	intr         atomic.Int32
+	steps        uint64
 	jobs         []job
 	jobHead      int
 	memLimit     int64
@@ -134,6 +135,11 @@ func (vm *VM) checkInterrupt() {
 	if vm.intr.Load() != 0 {
 		panic(&interruptSignal{})
 	}
+}
+
+func (vm *VM) step() {
+	vm.checkInterrupt()
+	vm.steps++
 }
 
 func (vm *VM) track(n int) {
@@ -300,6 +306,7 @@ func (vm *VM) call(fnV Value, this Value, args []Value) Value {
 }
 
 func (vm *VM) callObj(o *object, this Value, args []Value) Value {
+	vm.step()
 	switch fn := o.inner.(type) {
 	case *closure:
 		return vm.callClosure(o, fn, this, args)
@@ -347,9 +354,6 @@ func (vm *VM) callClosure(fo *object, cl *closure, this Value, args []Value) Val
 	if vm.depth >= vm.maxDepth {
 		vm.throwError("RangeError", "Maximum call stack size exceeded")
 	}
-	if vm.intr.Load() != 0 {
-		panic(&interruptSignal{})
-	}
 	f := vm.getFrame()
 	f.code, f.fnObj, f.ups, f.parent = code, fo, cl.ups, vm.top
 	if code.arrow {
@@ -385,6 +389,7 @@ func (vm *VM) callClosure(fo *object, cl *closure, this Value, args []Value) Val
 }
 
 func (vm *VM) construct(fnV Value, args []Value, newTarget *object) Value {
+	vm.step()
 	o, ok := fnV.r.(*object)
 	if !ok || o.class != classFunction {
 		vm.throwTypeError(describe(fnV) + " is not a constructor")
@@ -439,6 +444,7 @@ func (vm *VM) enqueue(j job) {
 
 func (vm *VM) runJobs() {
 	for vm.jobHead < len(vm.jobs) {
+		vm.step()
 		j := vm.jobs[vm.jobHead]
 		vm.jobs[vm.jobHead] = job{}
 		vm.jobHead++
@@ -446,4 +452,5 @@ func (vm *VM) runJobs() {
 	}
 	vm.jobs = vm.jobs[:0]
 	vm.jobHead = 0
+	vm.checkInterrupt()
 }

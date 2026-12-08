@@ -187,7 +187,9 @@ func (s *session) settle(r hresult) error {
 	return err
 }
 
-func (s *session) run(code string, timeout time.Duration) (string, error) {
+var errHarnessTimeout = errors.New("timed out")
+
+func (s *session) run(code string, timeout time.Duration) (_ string, err error) {
 	s.out.Reset()
 	s.charged = s.vm.tracked
 	s.epoch++
@@ -200,6 +202,9 @@ func (s *session) run(code string, timeout time.Duration) (string, error) {
 	defer func() {
 		stop()
 		s.vm.ClearInterrupt()
+		if err == ErrInterrupted {
+			err = errHarnessTimeout
+		}
 	}()
 	res, err := s.vm.RunCell("cell.js", code)
 	if err != nil {
@@ -242,7 +247,7 @@ func (s *session) run(code string, timeout time.Duration) (string, error) {
 			s.vm.ClearInterrupt()
 			_, _ = s.vm.Call("__abort", Str("cancelled"))
 			_ = s.vm.RunJobs()
-			return s.out.String(), errors.New("timed out")
+			return s.out.String(), errHarnessTimeout
 		}
 	}
 }

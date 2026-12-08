@@ -82,6 +82,7 @@ func (c *compiler) expr(n node) expr {
 		return func(f *frame) Value {
 			var v Value
 			for _, e := range list {
+				f.vm.checkInterrupt()
 				v = e(f)
 			}
 			return v

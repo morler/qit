@@ -59,7 +59,7 @@ func TestGatesCancel(t *testing.T) {
 	s := newSession(t)
 	runGates(t, s, []gate{
 		{code: "globalThis.keep = 42", want: "42"},
-		{code: "while (true) {}", wantErr: "interrupted", timeout: 100 * time.Millisecond},
+		{code: "while (true) {}", wantErr: "timed out", timeout: 100 * time.Millisecond},
 		{code: "return keep + 1", want: "43"},
 		{code: "console.log('before'); await sleep(5000); return 'late'", wantErr: "timed out", timeout: 100 * time.Millisecond},
 		{code: "return keep + 2", want: "44"},

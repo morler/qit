@@ -198,6 +198,7 @@ func (c *compiler) cellBody(body []node) stmt {
 		if r := head(f); r != ctlNone {
 			return r
 		}
+		f.vm.checkInterrupt()
 		f.ret = e(f)
 		return ctlReturn
 	}
@@ -467,11 +468,13 @@ func (c *compiler) stmtList(list []node) stmt {
 			if r := a(f); r != ctlNone {
 				return r
 			}
+			f.vm.checkInterrupt()
 			return b(f)
 		}
 	}
 	return func(f *frame) ctl {
 		for _, s := range stmts {
+			f.vm.checkInterrupt()
 			if r := s(f); r != ctlNone {
 				return r
 			}
@@ -567,9 +570,7 @@ func (c *compiler) stmt(n node) stmt {
 				case ctlReturn:
 					return ctlReturn
 				}
-				if vm.intr.Load() != 0 {
-					panic(&interruptSignal{})
-				}
+				vm.step()
 			}
 			return ctlNone
 		}
@@ -585,9 +586,7 @@ func (c *compiler) stmt(n node) stmt {
 				case ctlReturn:
 					return ctlReturn
 				}
-				if vm.intr.Load() != 0 {
-					panic(&interruptSignal{})
-				}
+				vm.step()
 				if !test(f) {
 					return ctlNone
 				}
@@ -659,6 +658,7 @@ func (c *compiler) varDecl(d *varDecl) stmt {
 	}
 	return func(f *frame) ctl {
 		for _, p := range parts {
+			f.vm.checkInterrupt()
 			p(f)
 		}
 		return ctlNone
@@ -739,9 +739,7 @@ func (c *compiler) forStmt(t *forStmt) stmt {
 			if update != nil {
 				update(f)
 			}
-			if vm.intr.Load() != 0 {
-				panic(&interruptSignal{})
-			}
+			vm.step()
 		}
 		return ctlNone
 	})
@@ -803,9 +801,7 @@ func (c *compiler) forOf(t *forInStmt) stmt {
 				result = ctlReturn
 				return false
 			}
-			if vm.intr.Load() != 0 {
-				panic(&interruptSignal{})
-			}
+			vm.step()
 			return true
 		})
 		return result
@@ -842,9 +838,7 @@ func (c *compiler) forIn(t *forInStmt) stmt {
 			case ctlReturn:
 				return ctlReturn
 			}
-			if vm.intr.Load() != 0 {
-				panic(&interruptSignal{})
-			}
+			vm.step()
 		}
 		return ctlNone
 	}
@@ -934,6 +928,7 @@ func (c *compiler) switchStmt(t *switchStmt) stmt {
 		}
 		start := -1
 		for i, te := range tests {
+			f.vm.checkInterrupt()
 			if te != nil && strictEquals(v, te(f)) {
 				start = i
 				break
@@ -946,6 +941,7 @@ func (c *compiler) switchStmt(t *switchStmt) stmt {
 			return ctlNone
 		}
 		for _, b := range bodies[start:] {
+			f.vm.checkInterrupt()
 			switch r := b(f); r {
 			case ctlNone:
 			case ctlBreak:

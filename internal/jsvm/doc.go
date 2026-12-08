@@ -56,8 +56,15 @@
 // Allocations sized by script input are checked against the limit before
 // they happen. A Go runtime panic inside a cell (an engine bug) becomes a
 // catchable InternalError and the VM stays usable.
-// Interrupts are checked on loop back-edges and calls. Strings passed in
-// from the host (Str, JSONParse, cell source, host errors) are sanitised:
+// Steps reports the cumulative number of work checkpoints passed since New:
+// loop continuation points, call and constructor dispatches (including cell
+// entry), and job dispatches. The count is deterministic for the same execution
+// path and job order, persists across cells and suspended awaits, and is not a
+// CPU-time estimate or limit. Read it from the VM goroutine.
+// Interrupts are sticky and polled at work checkpoints and between items in
+// straight-line evaluation lists. They do not preempt arbitrary host code or
+// bulk operations that do not poll. Strings passed in from the host (Str,
+// JSONParse, cell source, host errors) are sanitised:
 // invalid UTF-8 becomes U+FFFD; valid input is not copied.
 //
 // # Language

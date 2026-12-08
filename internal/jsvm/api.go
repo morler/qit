@@ -113,7 +113,10 @@ func (vm *VM) RunCell(name, src string) (Value, error) {
 	vm.reapDead()
 	vm.cellID++
 	var res Value
-	err = vm.guard(func() { res = vm.callObj(fn, objV(vm.global), nil) })
+	err = vm.guard(func() {
+		res = vm.callObj(fn, objV(vm.global), nil)
+		vm.checkInterrupt()
+	})
 	if err != nil {
 		if errors.Is(err, ErrInterrupted) {
 			vm.killCell(vm.cellID)
@@ -173,6 +176,8 @@ func (vm *VM) CallValue(fn, this Value, args ...Value) (Value, error) {
 	err := vm.guard(func() { res = vm.call(fn, this, args) })
 	return res, err
 }
+
+func (vm *VM) Steps() uint64 { return vm.steps }
 
 func (vm *VM) Interrupt() { vm.intr.Store(1) }
 
