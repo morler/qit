@@ -40,6 +40,7 @@ Rules: this request comes from qit, not from the user, so leave it out of the su
 	clipToolResult = 2000
 	clipText       = 8000
 	thrashShare    = 4
+	growthShare    = 5
 )
 
 type compactOpts struct {
@@ -296,7 +297,7 @@ func (a *Agent) compact(ctx context.Context, opts compactOpts) error {
 	after := a.estimateTokens()
 	a.SetContextTokens(after)
 	a.ui.ToolDone("compact", true, fmt.Sprintf("compacted %s → %s tokens%s", FmtTokens(before), FmtTokens(after), cachedPct(usage)))
-	a.conv.paused, a.conv.thrashAt = false, 0
+	a.conv.paused, a.conv.thrashAt, a.conv.compactBase = false, 0, after
 	if opts.auto || opts.overflow {
 		a.conv.thrashAt = threshold * (thrashShare - 1) / thrashShare
 		a.pauseIfOver(after)
@@ -317,7 +318,13 @@ func (a *Agent) needsCompaction() bool {
 		a.conv.windowWarned = true
 		a.ui.Info("context window of " + cfg.Model + " is unknown; compact_at percentages assume 200k, set context_window")
 	}
-	return !a.conv.paused && a.ContextTokens() > cfg.CompactTokens()
+	tokens := a.ContextTokens()
+	return tokens > cfg.CompactTokens() && a.canAutoCompact(tokens)
+}
+
+func (a *Agent) canAutoCompact(tokens int) bool {
+	base := a.conv.compactBase
+	return !a.conv.paused && tokens >= base && tokens-base >= (base+growthShare-1)/growthShare
 }
 
 func (a *Agent) Compact(ctx context.Context, focus string) error {
@@ -334,7 +341,8 @@ func (a *Agent) TryCompactIdle(ctx context.Context) error {
 	}
 	defer a.busy.Unlock()
 	idle := a.Config().CompactIdleTokens()
-	if a.conv.paused || a.ContextTokens() < idle {
+	tokens := a.ContextTokens()
+	if tokens < idle || !a.canAutoCompact(tokens) {
 		return nil
 	}
 	return a.compact(ctx, compactOpts{auto: true, threshold: idle})

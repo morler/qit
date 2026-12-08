@@ -72,6 +72,7 @@ type conversation struct {
 	carry         []llm.Block
 	paused        bool
 	thrashAt      int
+	compactBase   int
 	windowWarned  bool
 	delegated     bool
 	requestPrefix requestPrefix
@@ -148,7 +149,7 @@ func (a *Agent) resetConversation(msgs []llm.Message) {
 	a.env.ForgetFiles()
 	a.env.ForgetWorkflow()
 	a.conv.announced, a.conv.carry = config.ModeYolo, nil
-	a.conv.paused, a.conv.thrashAt, a.conv.delegated = false, 0, false
+	a.conv.paused, a.conv.thrashAt, a.conv.compactBase, a.conv.delegated = false, 0, 0, false
 }
 
 func (a *Agent) Reset(s *session.Session) {
@@ -201,7 +202,7 @@ func (a *Agent) Reconfigure(cfg config.Config, p llm.Provider) {
 		l.cfg, l.provider = cfg, p
 		a.env.Allow, a.env.Writable, a.env.BashTimeout = cfg.ReadOnlyAllow, cfg.ProjectWritable, cfg.BashTimeout
 		a.conv.windowWarned = false
-		a.conv.paused, a.conv.thrashAt = false, 0
+		a.conv.paused, a.conv.thrashAt, a.conv.compactBase = false, 0, 0
 	})
 }
 

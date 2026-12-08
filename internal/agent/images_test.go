@@ -70,9 +70,11 @@ func TestImageTokensFromSize(t *testing.T) {
 			t.Errorf("%dx%d: %d, want %d", c.w, c.h, got, c.want)
 		}
 	}
-	blocks := []llm.Block{{Type: llm.BlockImage, Width: 1400, Height: 900}}
-	if got := blockChars(blocks) / 4; got != 50*33 {
-		t.Errorf("blockChars counts %d tokens", got)
+	img := llm.Block{Type: llm.BlockImage, Width: 1400, Height: 900, Data: strings.Repeat("AAAA", 10000)}
+	for _, block := range []llm.Block{img, {Type: llm.BlockToolResult, Images: []llm.Block{img}}} {
+		if got := blockChars([]llm.Block{block}) / 4; got != 50*33 {
+			t.Errorf("%s: blockChars counts %d tokens, want %d independent of base64 length", block.Type, got, 50*33)
+		}
 	}
 }
 

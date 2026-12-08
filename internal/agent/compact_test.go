@@ -159,7 +159,10 @@ func TestOverflowCompactsAndRetriesOnce(t *testing.T) {
 	summary := reply(llmtest.Text("SUMMARY"))
 	p := &llmtest.Provider{Reply: llmtest.Steps(overflow, summary)}
 	a := newAgent(t, p)
+	a.live.cfg.CompactAt = config.Threshold{Tokens: 10000}
 	a.conv.messages = history()[:4]
+	a.conv.compactBase = 10001
+	a.SetContextTokens(11000)
 	final, _, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: "go on"}})
 	if err != nil || final != "done" {
 		t.Fatalf("final %q err %v", final, err)
@@ -206,8 +209,9 @@ func TestThrashPausesAutoCompaction(t *testing.T) {
 			t.Error("compacted again while paused")
 		}
 	}
+	a.SetContextTokens(a.conv.compactBase)
 	if err := a.Compact(context.Background(), ""); err != nil || a.conv.paused {
-		t.Errorf("manual compaction should clear the pause: %v %v", err, a.conv.paused)
+		t.Errorf("manual compaction should clear the pause even without context growth: %v %v", err, a.conv.paused)
 	}
 }
 
@@ -316,6 +320,49 @@ func TestSummaryRequestMatchesTurnRequest(t *testing.T) {
 	turn.Messages, sum.Messages = nil, nil
 	if !reflect.DeepEqual(turn, sum) {
 		t.Errorf("summary request differs outside messages:\n%+v\n%+v", turn, sum)
+	}
+}
+
+func TestAutoCompactionWaitsForGrowth(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"turn start", "mid turn", "idle"} {
+		t.Run(mode, func(t *testing.T) {
+			p := &llmtest.Provider{Reply: llmtest.Script(llmtest.Text("summary"), llmtest.Text("next summary"))}
+			a := newAgent(t, p)
+			a.conv.messages = []llm.Message{llm.UserText("before")}
+			ctx := context.Background()
+			if err := a.Compact(ctx, ""); err != nil {
+				t.Fatal(err)
+			}
+			base := a.ContextTokens()
+			a.live.cfg.CompactAt = config.Threshold{Tokens: base}
+			a.live.cfg.CompactIdleAt = config.Threshold{Tokens: base}
+			run := func() {
+				t.Helper()
+				var turn turnState
+				switch mode {
+				case "turn start":
+					turn.compactAtStart(ctx, a)
+				case "mid turn":
+					turn.compactMidTurn(ctx, a)
+				case "idle":
+					if err := a.TryCompactIdle(ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			minimum := (6*base + 4) / 5
+			a.SetContextTokens(minimum - 1)
+			run()
+			if got := len(p.Requests()); got != 1 {
+				t.Fatalf("below 20%% growth: got %d total requests, want 1", got)
+			}
+			a.SetContextTokens(minimum)
+			run()
+			if got := len(p.Requests()); got != 2 {
+				t.Fatalf("at 20%% growth: got %d total requests, want 2", got)
+			}
+		})
 	}
 }
 
@@ -485,8 +532,12 @@ func TestBilledFailuresRecordTheirUsage(t *testing.T) {
 		t.Fatal("the empty reply should fail the turn")
 	}
 	a.conv.messages = history()
+	a.conv.compactBase = 123
 	if err := a.Compact(context.Background(), ""); err == nil {
 		t.Fatal("the failed summary should fail compaction")
+	}
+	if a.conv.compactBase != 123 {
+		t.Errorf("failed compaction changed the growth baseline to %d", a.conv.compactBase)
 	}
 	s.Close()
 	entries, _ := session.Entries(s.Path)
