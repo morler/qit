@@ -190,14 +190,33 @@ func (p *Printer) footerFrame(width, height int) Frame {
 		return p.promptDraw(width, height)
 	}
 	status := p.statusText()
-	if p.draft == "" {
-		if status == "" {
-			return Frame{}
-		}
-		row := truncateVisible(status, width-1)
-		return Frame{Rows: []string{row}, Col: VisibleLen(row)}
+	rows := p.subagentRows(width, max(0, height-5))
+	if p.draft != "" {
+		f := p.draftFrame(status, width, height-len(rows))
+		f.Rows = append(f.Rows, rows...)
+		return f
 	}
-	return p.draftFrame(status, width, height)
+	if status == "" {
+		return Frame{}
+	}
+	row := truncateVisible(status, width-1)
+	return Frame{Rows: append([]string{row}, rows...), Col: VisibleLen(row)}
+}
+
+func (p *Printer) subagentRows(width, limit int) []string {
+	var rows []string
+	for _, id := range p.order {
+		if len(rows) == limit {
+			break
+		}
+		st := p.running[id]
+		if st == nil || st.progress == "" || !strings.HasPrefix(st.label, "subagent ") {
+			continue
+		}
+		label := stripANSI(truncateVisible(st.label, min(32, max(8, width/3))))
+		rows = append(rows, p.Color(Dim, truncateVisible("  "+label+" · "+st.progress, width-1)))
+	}
+	return rows
 }
 
 func (p *Printer) draftFrame(status string, width, height int) Frame {
@@ -245,7 +264,7 @@ func (p *Printer) statusText() string {
 }
 
 func (p *Printer) runningLabel(st *toolState) string {
-	if st.progress == "" {
+	if st.progress == "" || strings.HasPrefix(st.label, "subagent ") {
 		return st.label
 	}
 	return st.label + " " + p.Color(Dim, "· "+st.progress)

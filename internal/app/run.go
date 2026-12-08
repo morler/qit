@@ -341,7 +341,7 @@ func startMode(o options, cfg config.Config) config.Mode {
 }
 
 func buildAgent(cfg config.Config, o options, cwd string, p llm.Provider, display agent.Display, headless, isSub bool, extra ...*tools.Function) (*agent.Agent, *agent.SubagentRunner) {
-	opts := agent.Options{Config: cfg, Cwd: cwd, Provider: p, UI: display, Headless: headless, Mode: startMode(o, cfg)}
+	opts := agent.Options{Config: cfg, Cwd: cwd, Provider: p, UI: display, Headless: headless, Mode: startMode(o, cfg), ReportActivity: isSub && o.json}
 	if cfg.NoTools {
 		return agent.New(opts), nil
 	}

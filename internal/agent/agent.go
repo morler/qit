@@ -30,15 +30,16 @@ type Display interface {
 type StopHook func(ctx context.Context, lastText string, active bool) (cont bool, reason string)
 
 type Options struct {
-	Config   config.Config
-	Cwd      string
-	Provider llm.Provider
-	UI       Display
-	Headless bool
-	Mode     config.Mode
-	Tool     *tools.Tool
-	Subagent tools.SubagentFunc
-	SpillDir string
+	Config         config.Config
+	Cwd            string
+	Provider       llm.Provider
+	UI             Display
+	Headless       bool
+	Mode           config.Mode
+	Tool           *tools.Tool
+	Subagent       tools.SubagentFunc
+	ReportActivity bool
+	SpillDir       string
 }
 
 type Agent struct {
@@ -83,9 +84,20 @@ func New(o Options) *Agent {
 	a := &Agent{cwd: o.Cwd, ui: o.UI, headless: o.Headless}
 	a.mode.Store(int32(o.Mode))
 	a.env = &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, Jobs: tools.NewJobs()}
+	if o.ReportActivity {
+		a.env.Activity = a.recordActivity
+	}
 	a.live = live{cfg: o.Config, provider: o.Provider}
 	a.conv.tool = o.Tool
 	return a
+}
+
+func (a *Agent) recordActivity(kind, text string) {
+	if s := a.Session(); s != nil {
+		if err := s.Activity(kind, text); err != nil {
+			a.ui.Error("session: " + err.Error())
+		}
+	}
 }
 
 const modeUnknown config.Mode = -1

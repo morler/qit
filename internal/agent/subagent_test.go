@@ -117,6 +117,41 @@ func TestSubagentReadsJSONEntries(t *testing.T) {
 	}
 }
 
+func TestSubagentWorkflowProgress(t *testing.T) {
+	t.Parallel()
+	activity := func(kind, text string) session.Entry {
+		return session.Entry{Type: session.TypeActivity, Activity: &session.Activity{Kind: kind, Text: text}}
+	}
+	message := func(m llm.Message) session.Entry {
+		return session.Entry{Type: session.TypeMessage, Message: &m}
+	}
+	stream := entryLines(t,
+		message(runCall("c1", "work()")),
+		activity(tools.ActivityWorkflow, "workflow 0/2 done · inspect files"),
+		activity(tools.ActivityTool, "read go.mod"),
+		message(llm.UserText("tool result")),
+		message(runCall("c2", "verify()")),
+		activity(tools.ActivityWorkflow, "workflow 1/2 done · verify"),
+		activity(tools.ActivityTool, "bash go test"),
+		activity(tools.ActivityWorkflow, ""),
+		activity(tools.ActivityTool, "read readme.md"),
+		message(llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "Final answer"}}}),
+		activity("unknown", "not a message"),
+	)
+	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{fakeChild(t, stream, "", 0)}}
+	var progress []string
+	answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "test", Model: "m"}, func(s string) { progress = append(progress, s) })
+	if err != nil || answer != "Final answer" {
+		t.Fatalf("answer %q err %v", answer, err)
+	}
+	want := []string{"run", "workflow 0/2 done · inspect files", "workflow 0/2 done · inspect files › read go.mod",
+		"workflow 0/2 done · inspect files", "workflow 1/2 done · verify", "workflow 1/2 done · verify › bash go test",
+		"workflow cleared", "read readme.md"}
+	if !slices.Equal(progress, want) {
+		t.Errorf("progress %q, want %q", progress, want)
+	}
+}
+
 func TestSubagentFailureReportsFatalError(t *testing.T) {
 	t.Parallel()
 	long := "qit: api error 402: " + strings.Repeat("ж", 400)

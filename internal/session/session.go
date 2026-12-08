@@ -24,6 +24,7 @@ const Version = 1
 const (
 	TypeMeta       = "meta"
 	TypeMessage    = "message"
+	TypeActivity   = "activity"
 	TypeUsage      = "usage"
 	TypeDrop       = "drop"
 	TypeCompaction = "compaction"
@@ -64,9 +65,15 @@ type Entry struct {
 	ParentSession string        `json:"parent_session,omitempty"`
 	Model         string        `json:"model,omitempty"`
 	Message       *llm.Message  `json:"message,omitempty"`
+	Activity      *Activity     `json:"activity,omitempty"`
 	Usage         *llm.Usage    `json:"usage,omitempty"`
 	Summary       string        `json:"summary,omitempty"`
 	Kept          []llm.Message `json:"kept,omitempty"`
+}
+
+type Activity struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
 }
 
 type Session struct {
@@ -474,6 +481,10 @@ func firstLine(path string) (string, error) {
 
 func (s *Session) Message(m llm.Message, model string, u *llm.Usage) error {
 	return s.write(Entry{Type: TypeMessage, Message: &m, Model: model, Usage: u})
+}
+
+func (s *Session) Activity(kind, text string) error {
+	return s.write(Entry{Type: TypeActivity, Activity: &Activity{Kind: kind, Text: text}})
 }
 
 func (s *Session) Usage(model string, u *llm.Usage) error {

@@ -565,6 +565,74 @@ func TestNoSandboxWarning(t *testing.T) {
 	}
 }
 
+func TestSubagentStreamsActivityInsideRun(t *testing.T) {
+	t.Parallel()
+	var stream bytes.Buffer
+	probe := &tools.Function{
+		Name: "probe", Code: tools.CodeSpec{Name: "probe"},
+		Run: func(context.Context, *tools.Env, json.RawMessage, func(string)) tools.Result {
+			if got := stream.String(); !strings.Contains(got, "workflow 0/1 done · Inspect") || !strings.Contains(got, `"kind":"tool","text":"probe"`) {
+				t.Errorf("activity not streamed before probe ran: %q", got)
+			}
+			return tools.Result{Text: "probe output"}
+		},
+	}
+	p := scripted(runCall("c1", `
+		await workflow("create", {items: [{id: "a", text: "Inspect", requires_evidence: true}, {id: "b", text: "Optional"}]});
+		await workflow("start", {id: "a"});
+		await workflow("complete", {id: "a"});
+		await workflow("skip", {id: "b"});
+		await workflow("fail", {id: "a"});
+		await workflow("clear");
+		await workflow("create", {items: [{id: "a", text: "Inspect"}]});
+		await workflow("start", {id: "a"});
+		const answer = await probe();
+		await workflow("complete", {id: "a"});
+		return answer;`))
+	cfg := config.Config{Model: "m", CompactAt: config.Threshold{Tokens: 1 << 30}}
+	a, _ := buildAgent(cfg, options{json: true}, t.TempDir(), p, devNullPrinter(t), true, true, probe)
+	s, err := session.Create(session.CreateOptions{Cwd: a.Cwd(), Model: "m", Kind: session.Headless, Subagent: true, Tee: &stream})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	a.Reset(s)
+	if _, _, err := a.Turn(context.Background(), llm.UserText("go").Blocks); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := session.Entries(s.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []session.Activity
+	for _, e := range entries {
+		if e.Type == session.TypeActivity && e.Activity != nil {
+			events = append(events, *e.Activity)
+		}
+	}
+	want := []session.Activity{
+		{Kind: tools.ActivityWorkflow, Text: "workflow 0/2 done"},
+		{Kind: tools.ActivityWorkflow, Text: "workflow 0/2 done · Inspect"},
+		{Kind: tools.ActivityWorkflow, Text: "workflow 0/2 done · 1 skipped · Inspect"},
+		{Kind: tools.ActivityWorkflow, Text: "workflow 0/2 done · 1 failed · 1 skipped"},
+		{Kind: tools.ActivityWorkflow, Text: ""},
+		{Kind: tools.ActivityWorkflow, Text: "workflow 0/1 done"},
+		{Kind: tools.ActivityWorkflow, Text: "workflow 0/1 done · Inspect"},
+		{Kind: tools.ActivityTool, Text: "probe"},
+		{Kind: tools.ActivityWorkflow, Text: "workflow 1/1 done"},
+	}
+	if !reflect.DeepEqual(events, want) {
+		t.Errorf("got events %+v, want %+v", events, want)
+	}
+	if got := lastResult(t, p.Request(1)).Text; got != "probe output" {
+		t.Errorf("unexpected tool result %q", got)
+	}
+	file, err := os.ReadFile(s.Path)
+	if err != nil || !bytes.Equal(file, stream.Bytes()) {
+		t.Errorf("tee differed from session file: %v", err)
+	}
+}
+
 func TestBuildAgentSetsSubagentLabels(t *testing.T) {
 	_, runner := buildAgent(config.Config{Model: "m"}, options{}, t.TempDir(), nopProvider{}, devNullPrinter(t), true, false)
 	if got := runner.Label(llm.Block{Type: llm.BlockToolUse, Name: "bash", Input: json.RawMessage(`{"command":"ls"}`)}); got != "bash ls" {

@@ -174,21 +174,49 @@ func (r *SubagentRunner) grace() time.Duration {
 
 func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string)) entriesResult {
 	sc := session.NewScanner(rd, 1<<20)
-	answer, final := "", false
+	answer, final, workflow := "", false, ""
 	for sc.Scan() {
 		var e session.Entry
-		if json.Unmarshal(sc.Bytes(), &e) != nil || e.Type != session.TypeMessage || e.Message == nil {
+		if json.Unmarshal(sc.Bytes(), &e) != nil {
+			continue
+		}
+		if e.Type == session.TypeActivity && e.Activity != nil {
+			switch e.Activity.Kind {
+			case tools.ActivityWorkflow:
+				workflow = tools.OneLine(e.Activity.Text, 160)
+				if workflow == "" {
+					progress("workflow cleared")
+				} else {
+					progress(workflow)
+				}
+			case tools.ActivityTool:
+				label := tools.OneLine(e.Activity.Text, 80)
+				if label == "" {
+					continue
+				}
+				if workflow != "" {
+					label = workflow + " › " + label
+				}
+				progress(label)
+			}
+		}
+		if e.Type != session.TypeMessage || e.Message == nil {
 			continue
 		}
 		if e.Message.Role != llm.RoleAssistant {
 			final = false
 			continue
 		}
-		for _, call := range e.Message.ToolUses() {
-			progress(r.Label(call))
+		calls := e.Message.ToolUses()
+		for _, call := range calls {
+			if workflow != "" && call.Name == tools.RunName {
+				progress(workflow)
+			} else {
+				progress(r.Label(call))
+			}
 		}
 		answer = strings.TrimSpace(e.Message.Text())
-		final = len(e.Message.ToolUses()) == 0
+		final = len(calls) == 0
 	}
 	err := sc.Err()
 	if err != nil {

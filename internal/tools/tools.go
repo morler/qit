@@ -99,6 +99,11 @@ type SubagentTask struct {
 
 type SubagentFunc func(ctx context.Context, task SubagentTask, progress func(string)) (string, error)
 
+const (
+	ActivityTool     = "tool"
+	ActivityWorkflow = "workflow"
+)
+
 type Env struct {
 	Cwd          string
 	Mode         func() config.Mode
@@ -108,6 +113,7 @@ type Env struct {
 	BashTimeout  int
 	SpillDir     string
 	Subagent     SubagentFunc
+	Activity     func(kind, text string)
 	Jobs         *Jobs
 	PreHook      Hook
 	PostHook     PostHook

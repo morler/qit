@@ -75,7 +75,43 @@ func runWorkflow(_ context.Context, env *Env, in json.RawMessage, _ func(string)
 	default:
 		return errResult("workflow: unknown action %q (create, start, complete, fail, skip, clear)", a.Action)
 	}
+	if env.Activity != nil {
+		env.Activity(ActivityWorkflow, workflowProgress(env.wf))
+	}
 	return wfResult(a.Action, env.wf, map[string]any{"ok": true})
+}
+
+func workflowProgress(items []wfItem) string {
+	if len(items) == 0 {
+		return ""
+	}
+	var done, failed, skipped int
+	active := ""
+	for _, item := range items {
+		switch item.Status {
+		case "done":
+			done++
+		case "failed":
+			failed++
+		case "skipped":
+			skipped++
+		case "running":
+			if active == "" {
+				active = OneLine(item.Text, 48)
+			}
+		}
+	}
+	text := fmt.Sprintf("workflow %d/%d done", done, len(items))
+	if failed > 0 {
+		text += fmt.Sprintf(" · %d failed", failed)
+	}
+	if skipped > 0 {
+		text += fmt.Sprintf(" · %d skipped", skipped)
+	}
+	if active != "" {
+		text += " · " + active
+	}
+	return text
 }
 
 func (e *Env) findItem(id string) *wfItem {

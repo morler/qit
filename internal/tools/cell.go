@@ -326,6 +326,9 @@ func (c *cell) runTool(id int, t *Function, input json.RawMessage) outcome {
 		return o
 	}
 	c.ui.ToolStart(innerID, label)
+	if c.env.Activity != nil && t.Name != "workflow" {
+		c.env.Activity(ActivityTool, OneLine(label, 80))
+	}
 	start := time.Now()
 	o.res, o.extra = callFunction(c.ctx, c.env, t, call, c.ui)
 	c.ui.ToolDone(innerID, !o.res.IsError, DoneLine(label, o.res.Summary))

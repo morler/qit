@@ -85,6 +85,39 @@ func TestPrinterNestsInnerCalls(t *testing.T) {
 	}
 }
 
+func TestPrinterSubagentProgressRows(t *testing.T) {
+	t.Parallel()
+	p, _ := testPrinter(t, false)
+	p.ToolStart("r", "run "+strings.Repeat("x", 70))
+	p.ToolStart("r.1", "subagent fast/default explore paths")
+	p.ToolStart("r.2", "subagent review/high review changes")
+	p.ToolProgress("r.1", "workflow 0/2 done · Inspect › read go.mod")
+	p.ToolProgress("r.2", "workflow 1/3 done · Verify › bash go test")
+	f := p.footerFrame(80, 24)
+	for _, row := range f.Rows {
+		if VisibleLen(row) > 79 {
+			t.Errorf("row wider than footer: %q", row)
+		}
+	}
+	if len(f.Rows) != 3 || !strings.Contains(f.Rows[1], "fast/default") || !strings.Contains(f.Rows[1], "Inspect › read go.mod") ||
+		!strings.Contains(f.Rows[2], "review/high") || !strings.Contains(f.Rows[2], "Verify › bash go test") {
+		t.Fatalf("rows %q", f.Rows)
+	}
+	p.SetDraft("queued question")
+	f = p.footerFrame(80, 24)
+	if !strings.Contains(f.Rows[f.Row], "queued question") || !strings.Contains(f.Rows[len(f.Rows)-1], "review/high") {
+		t.Errorf("draft rows %q, cursor row %d", f.Rows, f.Row)
+	}
+	p.ToolDone("r.1", true, "subagent finished")
+	p.ToolProgress("r.1", "late event")
+	f = p.footerFrame(80, 24)
+	if got := strings.Join(f.Rows, " "); strings.Contains(got, "fast/default") || strings.Contains(got, "late event") || !strings.Contains(got, "Verify › bash go test") {
+		t.Errorf("after completion: %q", got)
+	}
+	p.ToolDone("r.2", true, "subagent finished")
+	p.ToolDone("r", true, "run")
+}
+
 func runCell(p *Printer, code string) {
 	p.ToolStartCode("r1", "run "+strings.ReplaceAll(code, "\n", " "), code)
 	p.ToolStart("r1.1", "read a")
