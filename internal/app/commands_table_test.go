@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/paul-nameless/qit/internal/agent"
-	"github.com/paul-nameless/qit/internal/config"
 )
 
 func TestCommandTable(t *testing.T) {
@@ -32,9 +31,8 @@ func TestCommandTable(t *testing.T) {
 }
 
 func TestBuiltinSkillExpandsFromMemory(t *testing.T) {
-	r, _ := testRepl(t, config.Config{Model: "m"}, scripted())
-	r.skills = agent.BuiltinSkills()
-	text, err := r.expand("qit-config", "add a profile")
+	t.Parallel()
+	text, err := renderSkill(agent.BuiltinSkills()[0], "add a profile")
 	if err != nil || !strings.Contains(text, "<skill name=\"qit-config\">") || !strings.Contains(text, "qit://skills/qit-config/schema.json") || !strings.Contains(text, "add a profile") {
 		t.Errorf("expand: %v\n%s", err, text)
 	}

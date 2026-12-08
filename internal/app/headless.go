@@ -65,7 +65,7 @@ func readStdin(wait bool) string {
 	return string(head) + string(rest)
 }
 
-func runHeadless(a *agent.Agent, display *ui.Printer, hooks *agent.Hooks, prompt, scan string, jsonOut bool) error {
+func runHeadless(a *agent.Agent, display *ui.Printer, hooks *agent.Hooks, skills []agent.Skill, prompt, scan, input string, jsonOut bool) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sig := make(chan os.Signal, 1)
@@ -74,7 +74,7 @@ func runHeadless(a *agent.Agent, display *ui.Printer, hooks *agent.Hooks, prompt
 		<-sig
 		cancel()
 	}()
-	blocks, err := submitPrompt(ctx, a, display, hooks, prompt, scan)
+	blocks, err := submitPrompt(ctx, a, display, hooks, skills, prompt, scan, input)
 	if err != nil {
 		return err
 	}

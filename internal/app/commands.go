@@ -60,7 +60,7 @@ func init() {
 		{name: "copy", args: "[answer|code|id]", help: "copy the last answer, its last code block or the session id (alt+c) to the clipboard", short: "copy the answer, code or session id", run: func(r *repl, args string) { r.report(r.copyAnswer(args)) }, pickArg: func(r *repl) (string, bool) { return r.pickArg("copy", copyItems) }},
 		{name: "profile", args: "[name]", help: "show or switch the profile", short: "switch the profile", run: (*repl).profile, pickArg: (*repl).pickProfile},
 		{name: "effort", args: "[level]", help: "show or switch the reasoning effort (" + strings.Join(effortNames(), ", ") + ")", short: "switch the reasoning effort", run: (*repl).effort, pickArg: func(r *repl) (string, bool) { return r.pickArg("effort", r.effortItems()) }},
-		{name: "skills", help: "list skills (/<skill-name> [args] runs one)", short: "pick a skill", run: func(r *repl, _ string) { r.display.Info(r.skillList()) }, pickArg: (*repl).pickSkill},
+		{name: "skills", help: "list skills (use $name or /name [args] to run one)", short: "pick a skill", run: func(r *repl, _ string) { r.display.Info(r.skillList()) }, pickArg: (*repl).pickSkill},
 		{name: "mcp", help: "start MCP servers and show their status and enabled tools", short: "show MCP servers and their enabled tools", run: func(r *repl, _ string) { r.showMCP() }},
 		{name: "exit", help: "quit", short: "quit", quit: true},
 	}
@@ -104,11 +104,10 @@ func (r *repl) handleInput(line string) (string, bool) {
 	if !strings.HasPrefix(line, "/") || strings.HasPrefix(line, "//") {
 		return strings.TrimPrefix(line, "/"), false
 	}
-	name, args, _ := strings.Cut(line[1:], " ")
+	name, args := splitInvocation(line[1:])
 	if strings.Contains(name, "/") {
 		return line, false
 	}
-	args = strings.TrimSpace(args)
 	if c := findCommand(name); c != nil {
 		if c.quit {
 			return "", true
@@ -116,7 +115,10 @@ func (r *repl) handleInput(line string) (string, bool) {
 		c.run(r, args)
 		return "", false
 	}
-	text, err := r.expand(name, args)
+	if findSkill(r.skills, name) != nil {
+		return line, false
+	}
+	text, err := r.expandCommand(name, args)
 	switch {
 	case err != nil:
 		r.display.Error(err.Error())
@@ -317,16 +319,7 @@ func (r *repl) report(err error) {
 	}
 }
 
-func (r *repl) expand(name, args string) (string, error) {
-	for _, s := range r.skills {
-		if s.Name == name {
-			body, err := readBody(s.Path)
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("<skill name=%q>\nBase directory for this skill: %s\n\n%s\n</skill>", s.Name, filepath.Dir(s.Path), expandArgs(body, args, false)), nil
-		}
-	}
+func (r *repl) expandCommand(name, args string) (string, error) {
 	for _, c := range r.commands {
 		if c.Name == name {
 			body, err := readBody(c.Path)

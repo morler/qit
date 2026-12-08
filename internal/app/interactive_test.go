@@ -85,12 +85,15 @@ func writeSkill(t *testing.T, dir, name, body string) agent.Skill {
 func TestHandleInput(t *testing.T) {
 	r, out := testRepl(t, config.Config{Model: "m"}, nopProvider{})
 	dir := t.TempDir()
-	r.skills = []agent.Skill{writeSkill(t, dir, "review", "Review $ARGUMENTS carefully")}
+	r.skills = []agent.Skill{
+		writeSkill(t, dir, "review", "Review $ARGUMENTS carefully"),
+		writeSkill(t, dir, "help", "Help skill"),
+	}
 	cmdPath := filepath.Join(dir, "deploy.md")
 	if err := os.WriteFile(cmdPath, []byte("deploy $1 to $2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.commands = []agent.Command{{Name: "deploy", Path: cmdPath}}
+	r.commands = []agent.Command{{Name: "deploy", Path: cmdPath}, {Name: "review", Path: cmdPath}}
 	cases := []struct {
 		line, text string
 		quit       bool
@@ -125,9 +128,11 @@ func TestHandleInput(t *testing.T) {
 			t.Errorf("%q: text %q quit %v printed %q", c.line, text, quit, printed)
 		}
 	}
-	text, _ := r.handleInput("/review the diff")
-	if !strings.HasPrefix(text, `<skill name="review">`) || !strings.Contains(text, "Review the diff carefully") || !strings.Contains(text, "Base directory for this skill: "+filepath.Join(dir, "review")) {
-		t.Errorf("skill expansion: %q", text)
+	line := "/review\tthe diff"
+	text, _ := r.handleInput(line)
+	blocks, err := submitPrompt(context.Background(), r.agent, r.display, r.hooks, r.skills, text, text, line)
+	if err != nil || len(blocks) != 2 || blocks[0].Text != line || !strings.Contains(blocks[1].Text, "Review the diff carefully") {
+		t.Errorf("skill expansion: %+v, %v", blocks, err)
 	}
 	if got := r.agent.Model(); got != "m" {
 		t.Errorf("model changed: %q", got)

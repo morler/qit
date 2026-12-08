@@ -162,7 +162,7 @@ func (r *repl) run() error {
 		}
 		if text != "" {
 			draft = r.turn(func(ctx context.Context) ([]llm.Block, error) {
-				return submitPrompt(ctx, r.agent, r.display, r.hooks, text, text, images...)
+				return submitPrompt(ctx, r.agent, r.display, r.hooks, r.skills, text, text, line, images...)
 			}, draft)
 		}
 		draft = r.runQueued(draft)
@@ -394,7 +394,7 @@ func (q *submitQueue) wait() {
 }
 
 func (r *repl) queueMessage(ctx context.Context, s string) {
-	blocks, err := submitPrompt(ctx, r.agent, r.display, r.hooks, s, s)
+	blocks, err := submitPrompt(ctx, r.agent, r.display, r.hooks, r.skills, s, s, s)
 	if err != nil {
 		r.display.Error(err.Error())
 		return
@@ -444,7 +444,7 @@ func firstLines(s string, n int) string {
 func queuedText(blocks []llm.Block) string {
 	var parts []string
 	for _, b := range blocks {
-		if b.Type == llm.BlockText && !llm.IsAttachment(b.Text) {
+		if b.Type == llm.BlockText && !llm.IsAttachment(b.Text) && !strings.HasPrefix(b.Text, skillOpen) {
 			parts = append(parts, b.Text)
 		}
 	}
