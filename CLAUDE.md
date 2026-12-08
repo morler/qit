@@ -1,6 +1,6 @@
 # qit
 
-Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaScript in qit's own engine (`internal/jsvm`) calling async functions (read, write, edit, bash, jobs, subagent, tool_search, mcp).
+Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaScript in qit's own engine (`internal/jsvm`) calling async functions (read, write, edit, bash, jobs, workflow, subagent, tool_search, mcp).
 
 `main.go` holds only `var version` (stamped by goreleaser's `-X main.version`) and `os.Exit(app.Main(os.Args[1:], version))`; everything else is under `internal/`.
 
@@ -79,9 +79,9 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 - `headless.go` `-q`/stdin mode; `-json` tees every session entry to stdout via `session.CreateOptions.Tee` (same bytes as the file); `rusage.go` the cpu/peak-mem line it prints
 - `repl.go` the interactive loop, mode toggle, status, turns; background job exits start a turn by themselves (`maxAutoTurns` in a row, via `Editor.Wake`/`Woken`)
 - `signals.go` signals, resize, ctrl+z job control; `shutdown.go` quit and cleanup; `idle.go` idle compaction; `profile.go` `/profile` and `/effort` switching
-- `commands.go` `commandList`, `/help`, dispatch, `/mcp`, `/reload`, image attachment; `copy.go` `/copy`; `pager.go` `/history` in the pager; `notify.go` turn-finished notifications
+- `commands.go` `commandList`, `/help`, dispatch, `/mcp`, `/reload`, `/exit` and `/quit`, image attachment; `skills.go` expands `$name` and `/name [args]` into user message blocks; `copy.go` `/copy`; `pager.go` `/history` in the pager; `notify.go` turn-finished notifications
 - `usage.go` `/usage`: sums `usage` of this session, its subagents (meta `parent_session`) and all sessions of 30 days by day, model, project; `prices.go` models.dev estimates (`~`), cached a day
-- `settings.go` the `/config` toggles (`run_code`, `show_reasoning`, `terminal_images`), applied live and saved with `config.SetValue` into the active profile when it sets the key
+- `settings.go` the `/config` toggles (`run_code`, `show_reasoning`, `terminal_images`, `subagent_policy`), applied live and saved with `config.SetValue` into the active profile when it sets the key
 - `picker.go` pickers (`"builtin"` is `ui.Editor.Pick`, else the `picker` command); `browse.go` the builtin `@` browser; `filelist.go` the `@` list for an external picker
 - `pickcmd.go` `qit pick` for scripts on `/dev/tty`; `ttyEditor` also serves `qit -r` before the repl exists
 - `external.go` the external tool contract: `toolAvailable`, `expandTool` (placeholders become quote-aware `$QI_*` env refs, never shell code), `choose`, `runQuiet`, `runTTY`, `toolKeys`
@@ -92,14 +92,14 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 - Locks: `mu` guards `live` (config, provider, session, system prompt, steering, context tokens), never held across I/O; `busy` is held for a whole turn or compaction, guards `conv`
 - Lock order is `busy` then `mu`: writers that must not land mid-turn go through `update`. The mode is an atomic `config.Mode`; a `<mode>` note tells the model when it changes
 - `Reset` and `Load` drop the `run` VM (`Load` tells the model when the history had `run` calls); compaction keeps it
-- `compact.go` summary request on unchanged history, verbatim tail without reasoning between turns, summary only mid-turn, overflow retry, thrash pause, `TryCompactIdle`
-- `prompt.go` `LoadPrompt`/`BuildSystemPrompt` (three parts, see Rules; named sections for `/context`), `LoadSkills`, `LoadCommands`, `ProjectRoots`; `context.go` the `/context` breakdown
+- `compact.go` summary request on unchanged history, verbatim tail without reasoning between turns, summary only mid-turn, overflow retry and thrash pause; automatic and idle compaction require at least 20% growth from the last compacted size
+- `prompt.go` `LoadPrompt`/`BuildSystemPrompt` (three parts, see Rules; named sections for `/context`), `LoadSkills`, `LoadCommands`, `ProjectAncestors` for instruction discovery and `ProjectRoots` for root/cwd lookups; `context.go` the `/context` breakdown
 - `format.go` turn stats, context usage, `FmtTokens`; `images.go` evicts the oldest images past 100 or 24 MB; `scratch.go` the per-session scratch dir
 - `builtin.go` + `builtin/qit-config/SKILL.md` the built-in skill and schema, served from memory under `qit://skills/qit-config/` (`tools.Embed`); `frontmatter.go` SKILL.md frontmatter
 - `hooks.go` Claude Code hooks: files parsed once (missing skipped, malformed stops startup), one event's hooks run in parallel, `async` ones detached; `Hooks.Attach` wires session, mode, spill
 - Hook text the model sees goes through `capText` (cut, rest spilled); `onFailure` and `updatedToolOutput` follow Claude Code (`TestOnFailureBlock`, `TestPostToolUseUpdatedOutput`)
 - `trust.go` project hooks need trust: the trust file pins each dir to a fingerprint of its project hooks (`async` included)
-- `subagent.go` `SubagentRunner` runs `qit -q … -json` (`Args`: `-p <profile>` for a listed profile, else the parent's `-model`/`-provider`/`-p`; always the parent's current mode flag, which wins over the profile's `mode`) with `SubagentEnv`, `ParentSessionEnv` (meta `parent_session`), `QI_MCP` (the parent's startup servers) and `QI_ACCESS` (`config.Access`: the parent's current `project_writable`/`read_only_allow` and its startup `hook_files`, expanded, only the user files when it skipped project hooks; the child replaces its profile's values, so sandbox, allowlist and hooks match the parent; a child whose project hooks no longer match the trust file fails at startup); the child writes to `subagents/`, answers with its last text
+- `subagent.go` `SubagentRunner` runs `qit -q … -json` (`Args`: `-p <profile>` for a listed profile, else the parent's `-model`/`-provider`/`-p`; the parent's current mode flag unless `inspect` forces read-only; the flag wins over the profile's `mode`) with `SubagentEnv`, `ParentSessionEnv` (meta `parent_session`), `QI_MCP` (the parent's startup servers) and `QI_ACCESS` (`config.Access`: the parent's current `project_writable`/`read_only_allow` and its startup `hook_files`, expanded, only the user files when it skipped project hooks; the child replaces its profile's values, so the profile cannot widen write roots, the allowlist or hooks; a child whose project hooks no longer match the trust file fails at startup); the child writes to `subagents/`, streams workflow and tool activity to the parent terminal, and returns only its final answer to the parent model
 
 ### internal/tools
 - `tools.go` `Function` (one async JS function: `Name`, `Code`, `Run`, `Label`, `Path`, `HookNames`), `Env` (cwd, mode, scratch, jobs), `Result`, hooks types, `Tool.Execute`, `OneLine`, `DoneLine`
@@ -109,24 +109,24 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 - `fs.go` `read` (images, `crop`, `qit://` files), `write`, `edit`; `files.go` the stale-file guard (write refuses a file changed since last read) and diffs of outside changes for the model
 - `bash.go` `bash` with timeout and output cap; `readonly.go` the read-only allowlist (`CheckReadOnly`, `DefaultAllow`; no `$`/backticks, go flag allowlist)
 - `project.go` project mode: bash under sandbox-exec (macOS) or bwrap; writable roots are cwd, git dirs, temp, scratch, build caches, ~/.Trash and `project_writable`
-- Project mode also: git config/hooks/commondir/gitdir read-only, `.git` pinned; no ptys; network on (macOS unix sockets limited); no usable sandbox refuses bash (`TestProjectMode*`)
+- Project mode also: git config/hooks/commondir/gitdir read-only, `.git` pinned; no ptys; network on (macOS unix sockets limited); no usable sandbox refuses bash (`TestProjectMode*`). A failed, uninterrupted foreground bash command gets a sandbox hint regardless of the error language.
 - `checkWritable` guards write/edit after resolving symlinks; hooks and MCP run outside the sandbox
 - `jobs.go` background bash (`background`, 1h default, 24h max): output to the spill dir, a `<background-job>` notice when it exits, times out or is killed from outside qit (none when qit kills it), all killed on /clear, session load, exit
 - A headless answer that ends with jobs running gets one `<background-jobs>` note, then waits for them (tests: `TestBackgroundJob*`, `TestLeftoverProcessesStayKillable`)
-- `subagent.go` the `subagent` function (`{profile, effort}` from `config.SubagentChoices`, 30 min `SubagentTimeout`); `mcp.go` `tool_search` and `mcp` (`MCPFuncs`), compact listing past 10 tools, never cut by the output cap
+- `subagent.go` the `subagent` function (`{profile, effort, inspect, kind, timeout}`; profile menu from `config.SubagentChoices`, up to 20 attempts per session, `kind` sets the default timeout and explicit `timeout` wins); `workflow.go` tracks checklist state and per-turn evidence; `mcp.go` `tool_search` and `mcp` (`MCPFuncs`), compact listing past 10 tools, never cut by the output cap
 - `image.go` scales images to ≤1568px (`imgutil.Resize`); `embedded.go` `Embed`/`Embedded` for `qit://` paths
 
 ### internal/jsvm (biggest package; read `doc.go` first)
 - `doc.go` the embedder contract: cells, `RunJobs` after every `RunCell`, `Interrupt`/`InterruptAfter`, limits, supported and unsupported language
-- `api.go` `New(Options)`, `RunCell`, `RunJobs`, `SetFunc`, promises; `lexer.go`, `parser.go`, `ast.go` parsing; `resolve.go` scopes to frame slots or heap cells
+- `api.go` `New(Options)`, `RunCell`, `RunJobs`, `SetFunc`, `Steps`, promises; `typeerase.go` erases optional TypeScript syntax enabled for `run` cells; `lexer.go`, `parser.go`, `ast.go` parsing; `resolve.go` scopes to frame slots or heap cells
 - `compile.go`, `compile_expr.go`, `pattern.go` compile the AST to Go closures; `vm.go`, `value.go`, `object.go`, `props.go` (shapes, inline caches), `ops.go`, `str.go` (ropes, UTF-16 view)
 - `async.go` async functions on coroutines (`iter.Pull`); `iterate.go` Map/Set data and iteration; `errors.go` `Exception` and stacks
-- `builtins.go` + `b_*.go` the builtins (array, date, error, json, map, number, promise, regexp, string, uri); `date_parse.go`, `casing.go` (case mapping), `regex_bind.go`
+- `builtins.go` + `b_*.go` the builtins (array, date, error, json, map, number, promise, regexp, string, uri, synchronous disposal and web globals); `date_parse.go`, `casing.go` (case mapping), `regex_bind.go`
 - `regex/` the regex engine (backtracking with a step budget; `re2.go` hands eligible patterns to Go's regexp); `regex/testdata/*.json` come from the gitignored `scripts/regex-oracle`
 
 ### internal/llm
 - `types.go` canonical `Message`/`Block`/`Request`/`Usage`, `Provider`, `SystemParts`, `MergeConsecutive`; `markers.go` in-band text markers (`HookContext`, `AttachedImage`, `IsInBand`)
-- `anthropic.go` native API (`ParseClaude` for model features); `openai.go` chat completions incl. OpenRouter; `responses.go` Responses API (`store: false`, encrypted reasoning replayed)
+- `anthropic.go` native API (`ParseClaude` for model features); `openai.go` chat completions incl. OpenRouter; `responses.go` Responses API (`store: false`, encrypted reasoning replayed); `gemini.go` streaming GenerateContent with thought signatures and tool call replay
 - `sse.go` SSE reader, `APIError`, `ErrStalled`; `stream.go` stream end states (refusal, cut off, empty)
 - `retry.go` `Retryable`, `StreamError`; requests retry pre-response failures, `agent.withRetries` mid-stream ones (3 tries, backoff via `llm.Sleep`; cases in `TestRetryableClassification`)
 - `llmtest/` the shared scripted fake `Provider` (`Script`, `Steps`, `Fail`, `Requests`) and `Text`/`Call` message helpers
@@ -140,7 +140,7 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 
 ### internal/session
 - `session.go` append-only JSONL: `Type*` entry constants, `Create`, `Open` (repairs for appending), read-only `Load`/`Entries`, `Replay`, `Repair`, `NewScanner`, `Tee`, `Root`/`Dir`
-- `TypeUsage` entries record billed requests that left no message (rejected replies, failed summaries, retries; `TestBilledFailuresRecordTheirUsage`)
+- `TypeUsage` entries record billed requests that left no message (rejected replies, failed summaries, retries; `TestBilledFailuresRecordTheirUsage`). Subagent `TypeActivity` entries carry workflow and tool progress, not conversation messages.
 - `lock.go` an open session holds an exclusive flock plus a pid file for the error message; `list.go` `List` summarizes a directory's sessions
 
 ### internal/ui

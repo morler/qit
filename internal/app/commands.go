@@ -63,6 +63,7 @@ func init() {
 		{name: "skills", help: "list skills (use $name or /name [args] to run one)", short: "pick a skill", run: func(r *repl, _ string) { r.display.Info(r.skillList()) }, pickArg: (*repl).pickSkill},
 		{name: "mcp", help: "start MCP servers and show their status and enabled tools", short: "show MCP servers and their enabled tools", run: func(r *repl, _ string) { r.showMCP() }},
 		{name: "exit", help: "quit", short: "quit", quit: true},
+		{name: "quit", help: "alias for /exit", short: "quit (alias for /exit)", quit: true},
 	}
 }
 
