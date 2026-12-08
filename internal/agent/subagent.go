@@ -122,9 +122,13 @@ func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, pr
 	switch {
 	case parent.Err() != nil:
 		return "", parent.Err()
-	case ctx.Err() != nil && task.Timeout == 0 && res.final && res.answer != "":
+	case ctx.Err() != nil && task.Timeout == 0 && task.Kind == "" && res.final && res.answer != "":
 		return res.answer + "\n(the subagent hit its time limit after this answer and was stopped)", nil
 	case ctx.Err() != nil:
+		retry := min(2*limit, tools.SubagentTimeout)
+		if task.Timeout == 0 && task.Kind != "" && retry > limit {
+			return "", fmt.Errorf("%s task timed out after %s; narrow the task or retry once with timeout: %d (seconds): %w", task.Kind, limit, retry/time.Second, ctx.Err())
+		}
 		return "", fmt.Errorf("timed out after %s: %w", limit, ctx.Err())
 	case waitErr != nil && !errors.Is(waitErr, exec.ErrWaitDelay):
 		return "", childError(waitErr, stderr.cause())
@@ -162,14 +166,17 @@ func (r *SubagentRunner) command(ctx context.Context, task tools.SubagentTask) (
 }
 
 func (r *SubagentRunner) timeout(task tools.SubagentTask) time.Duration {
-	limit := tools.SubagentTimeout
+	limit := task.Timeout
+	if limit <= 0 {
+		limit = task.Kind.DefaultTimeout()
+	}
+	if limit <= 0 {
+		limit = tools.SubagentTimeout
+	}
 	if r.Timeout > 0 {
 		limit = min(limit, r.Timeout)
 	}
-	if task.Timeout > 0 {
-		limit = min(limit, task.Timeout)
-	}
-	return limit
+	return min(limit, tools.SubagentTimeout)
 }
 
 func (r *SubagentRunner) grace() time.Duration {

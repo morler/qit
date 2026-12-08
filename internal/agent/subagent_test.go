@@ -238,7 +238,7 @@ func TestSubagentTimeoutKeepsFinalAnswer(t *testing.T) {
 			if c.name == "final" {
 				ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 				defer cancel()
-				if _, perr := r.Run(ctx, tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {}); !errors.Is(perr, context.DeadlineExceeded) {
+				if _, perr := r.Run(ctx, tools.SubagentTask{Prompt: "x", Model: "m", Kind: tools.SubagentReview}, func(string) {}); perr != context.DeadlineExceeded {
 					t.Errorf("a cancelled parent got an answer: %v", perr)
 				}
 			}
@@ -255,8 +255,46 @@ func TestSubagentTimeoutKeepsFinalAnswer(t *testing.T) {
 	}
 }
 
-func TestSubagentExplicitTimeoutDoesNotCancelSibling(t *testing.T) {
+func TestSubagentDefaultTimeouts(t *testing.T) {
 	t.Parallel()
+	r := &SubagentRunner{}
+	for _, c := range []struct {
+		task tools.SubagentTask
+		want time.Duration
+	}{
+		{tools.SubagentTask{}, 30 * time.Minute},
+		{tools.SubagentTask{Inspect: true}, 30 * time.Minute},
+		{tools.SubagentTask{Kind: tools.SubagentExplore}, 90 * time.Second},
+		{tools.SubagentTask{Kind: tools.SubagentReview}, 5 * time.Minute},
+		{tools.SubagentTask{Kind: tools.SubagentImplement}, 15 * time.Minute},
+		{tools.SubagentTask{Kind: tools.SubagentExplore, Timeout: 3 * time.Minute}, 3 * time.Minute},
+		{tools.SubagentTask{Kind: tools.SubagentExplore, Timeout: time.Second}, time.Second},
+	} {
+		if got := r.timeout(c.task); got != c.want {
+			t.Errorf("%+v: got %v, want %v", c.task, got, c.want)
+		}
+	}
+}
+
+func TestSubagentTimeoutDoesNotCancelSibling(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		task tools.SubagentTask
+		want string
+	}{
+		{"explicit", tools.SubagentTask{Prompt: "slow", Kind: tools.SubagentExplore, Timeout: time.Second}, "timed out after 1s: context deadline exceeded"},
+		{"kind", tools.SubagentTask{Prompt: "slow", Kind: tools.SubagentExplore}, "explore task timed out after 1s; narrow the task or retry once with timeout: 2 (seconds): context deadline exceeded"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkSubagentTimeoutSibling(t, c.task, c.want)
+		})
+	}
+}
+
+func checkSubagentTimeoutSibling(t *testing.T, task tools.SubagentTask, want string) {
+	t.Helper()
 	dir := t.TempDir()
 	script := filepath.Join(dir, "qit")
 	if err := unix.Mkfifo(script+".gate", 0o600); err != nil {
@@ -298,9 +336,11 @@ func TestSubagentExplicitTimeoutDoesNotCancelSibling(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("sibling did not start")
 	}
-	got, err := r.Run(ctx, tools.SubagentTask{Prompt: "slow", Timeout: time.Second}, func(string) {})
-	if got != "" || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "timed out after 1s") {
-		t.Errorf("answer %q, error %v; want an explicit timeout error", got, err)
+	slow := *r
+	slow.Timeout = time.Second
+	got, err := slow.Run(ctx, task, func(string) {})
+	if got != "" || !errors.Is(err, context.DeadlineExceeded) || err.Error() != want {
+		t.Errorf("answer %q, error %v; want %q", got, err, want)
 	}
 	if ctx.Err() != nil {
 		t.Errorf("parent context expired: %v", ctx.Err())

@@ -886,6 +886,20 @@ func TestSubagentTimeoutOption(t *testing.T) {
 	}
 }
 
+func TestSubagentKindOption(t *testing.T) {
+	t.Parallel()
+	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
+	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
+		return fmt.Sprintf("%s/%t/%s", task.Kind, task.Inspect, task.Timeout), nil
+	}
+	k.want(`return await subagent("x", {inspect: true})`, "/true/0s")
+	k.want(`return await subagent("x", {kind: "explore"})`, "explore/false/0s")
+	k.want(`return await subagent("x", {kind: "review", inspect: true})`, "review/true/0s")
+	k.want(`return await subagent({prompt: "x", kind: "implement", timeout: 1800})`, "implement/false/30m0s")
+	k.wantErr(`return await subagent("x", {kind: "unknown"})`, `unknown kind "unknown": use one of explore, review, implement`)
+	k.wantErr(`return await subagent("x", {kind: 1})`, "bad arguments")
+}
+
 func TestSubagentRejectsUnknownEffort(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
@@ -908,15 +922,15 @@ func TestSubagentSelfChoice(t *testing.T) {
 	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
 		return fmt.Sprintf("%+v", task), nil
 	}
-	k.want(`return await subagent("x", {effort: "low"})`, "{Prompt:x Profile: Model:main Effort:low Inspect:false Timeout:0s}")
-	k.want(`return await subagent("x", {profile: "current"})`, "{Prompt:x Profile: Model:main Effort: Inspect:false Timeout:0s}")
+	k.want(`return await subagent("x", {effort: "low"})`, "{Prompt:x Profile: Model:main Effort:low Inspect:false Kind: Timeout:0s}")
+	k.want(`return await subagent("x", {profile: "current"})`, "{Prompt:x Profile: Model:main Effort: Inspect:false Kind: Timeout:0s}")
 }
 
 func TestSubagentProfileMenu(t *testing.T) {
 	t.Parallel()
 	menu := []config.SubagentChoice{{Name: "fast", Model: "m-fast", UseFor: "search"}, {Name: "deep", Model: "m-deep", Effort: "high"}}
 	sub := Subagent(menu)
-	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect, timeout})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
+	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect, kind, timeout})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
 		t.Errorf("doc:\n%s", sub.Code.Doc)
 	}
 	k := newCellKit(t, sub)
