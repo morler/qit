@@ -102,6 +102,8 @@ func (vm *VM) setup() {
 
 func (vm *VM) setupGlobals() {
 	vm.setupURI()
+	vm.setupBase64()
+	vm.setupPerformance()
 	vm.setGlobal("isNaN", objV(vm.newNative("isNaN", 1, func(vm *VM, this Value, args []Value) Value {
 		f := vm.toNumber(arg(args, 0))
 		return boolV(f != f)

@@ -1,12 +1,13 @@
 ---
 id: 38
 title: 'jsvm: 补齐 atob/btoa、DOMException、performance、queueMicrotask'
-status: open
+status: closed
 priority: low
 labels:
     - feature
 created: "2026-12-08"
 updated: "2026-12-08"
+closed: "2026-12-08"
 ---
 
 来源:对 dquickts 实现的分析。模型常写的 Web 平台 API 在 jsvm 里缺失,导致 run cell 里调用即 ReferenceError。这些都是几十行级别的小补齐:

@@ -37,6 +37,7 @@ func (vm *VM) setupErrors() {
 		c.setProto(base)
 	}
 	vm.setupSuppressedError(base)
+	vm.setupDOMException()
 }
 
 func (vm *VM) errorCtor(name string, proto *object, base *object) *object {

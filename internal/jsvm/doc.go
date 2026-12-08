@@ -105,6 +105,13 @@
 // initialised. A regular expression that exceeds its step budget or fails inside
 // the regex package throws a catchable Error.
 //
+// atob and btoa convert Base64 to and from Latin-1 strings. Invalid data
+// throws a DOMException named InvalidCharacterError. DOMException exposes
+// name and message and inherits Error semantics; legacy codes are not
+// implemented. performance.now returns monotonic milliseconds since VM
+// setup. queueMicrotask adds callbacks to the same FIFO queue as promise
+// jobs, drained by RunJobs; exceptions thrown by these callbacks are ignored.
+//
 // Strings are Go strings with UTF-16 semantics for length and indexing (ASCII
 // strings index by byte, others through a cached UTF-16 view); lone
 // surrogates, including half of a pair split by indexing or a non-u regex
