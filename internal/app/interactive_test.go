@@ -371,6 +371,45 @@ func TestHeadlessPrintsAnswer(t *testing.T) {
 	}
 }
 
+func TestHeadlessOpenAICompatibleProvider(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/gateway/v1/chat/completions" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if got := r.Header.Get("X-Tenant"); got != "team-a" {
+			t.Errorf("X-Tenant = %q, want team-a", got)
+		}
+		if got := r.Header.Get("X-Opencode-Session"); got == "" || got == config.SessionIDPlaceholder {
+			t.Errorf("X-Opencode-Session was not expanded: %q", got)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, openAIReply)
+	}))
+	t.Cleanup(srv.Close)
+	t.Chdir(t.TempDir())
+	t.Setenv("QI_SESSION_DIR", t.TempDir())
+	path := filepath.Join(t.TempDir(), "config.json")
+	data := fmt.Sprintf(`{
+  "provider": "gateway",
+  "model": "local-model",
+  "providers": {
+    "gateway": {
+      "api": "openai",
+      "base_url": %q,
+      "headers": {"X-Tenant": "team-a", "X-Opencode-Session": "{session_id}"}
+    }
+  }
+}`, srv.URL+"/gateway/v1/")
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	stdout := withStdio(t, func() { err = run(options{query: "say ok", configPath: path, noTools: true}) })
+	if err != nil || stdout != "ok\n" {
+		t.Errorf("stdout %q err %v", stdout, err)
+	}
+}
+
 func TestQueuedPromptHookDoesNotBlockKeys(t *testing.T) {
 	cancelled := make(chan time.Duration, 1)
 	var r *repl
