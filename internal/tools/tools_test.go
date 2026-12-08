@@ -434,6 +434,44 @@ func TestProgressWriterSavesTheDroppedMiddle(t *testing.T) {
 	}
 }
 
+func TestProgressWriterCapsDroppedMiddle(t *testing.T) {
+	t.Parallel()
+	w := &progressWriter{env: &Env{SpillDir: t.TempDir()}}
+	defer w.close()
+	head := strings.Repeat("h", keepBytes)
+	middle := strings.Repeat("m", maxMiddleBytes)
+	tail := strings.Repeat("t", keepBytes)
+	for _, chunk := range []string{head, middle[:maxMiddleBytes-7], middle[maxMiddleBytes-7:], tail} {
+		if n, err := w.Write([]byte(chunk)); n != len(chunk) || err != nil {
+			t.Fatalf("Write = %d, %v; want %d, nil", n, err, len(chunk))
+		}
+	}
+	path, partial := w.middleArchive()
+	if path == "" || partial {
+		t.Fatalf("archive at exact limit = %q, partial %v", path, partial)
+	}
+	for _, chunk := range []string{"discarded", tail} {
+		if n, err := w.Write([]byte(chunk)); n != len(chunk) || err != nil {
+			t.Fatalf("Write after cap = %d, %v; want %d, nil", n, err, len(chunk))
+		}
+	}
+	wantMarker := fmt.Sprintf("%d bytes dropped. Only the first %d dropped bytes are saved in %s", maxMiddleBytes+keepBytes+len("discarded"), maxMiddleBytes, path)
+	out := w.String()
+	if !strings.HasPrefix(out, head+"\n") || !strings.HasSuffix(out, "\n"+tail) || !strings.Contains(out, wantMarker) {
+		t.Error("capped output lost its head, tail or partial archive marker")
+	}
+	if got, partial := w.middleArchive(); got != path || !partial || !w.truncated() {
+		t.Errorf("archive past limit = %q, partial %v, truncated %v", got, partial, w.truncated())
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != middle {
+		t.Errorf("archive does not match the first %d dropped bytes (size %d)", maxMiddleBytes, len(got))
+	}
+}
+
 func TestProgressWriterKeepsHeadAndTail(t *testing.T) {
 	t.Parallel()
 	for _, total := range []int{100, keepBytes, 2 * keepBytes, 2*keepBytes + 7, 3*keepBytes + 1, 5*keepBytes + 12345} {

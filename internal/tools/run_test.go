@@ -233,6 +233,34 @@ func TestCellBashShape(t *testing.T) {
 	k.want("(await bash(String.raw`echo ab.c | sed -E 's/(b)\\.c/\\1x/'; printf 'p\\nq'`)).output", "abx\np\nq")
 }
 
+func TestCellBashPartialMiddleSurvivesOutputCap(t *testing.T) {
+	t.Parallel()
+	k := newCellKit(t)
+	res := k.cell(fmt.Sprintf(
+		`return await bash("printf start; head -c %d /dev/zero | tr '\\000' x; printf end; exit 7")`,
+		maxMiddleBytes+2*keepBytes+123,
+	))
+	files, err := filepath.Glob(filepath.Join(k.env.SpillDir, "*.mid.txt"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("archive files = %v, %v", files, err)
+	}
+	info, err := os.Stat(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != maxMiddleBytes {
+		t.Errorf("archive size = %d, want %d", info.Size(), maxMiddleBytes)
+	}
+	for _, s := range []string{`"output": "start`, `end"`, `"exit_code": 7`, `"timed_out": false`, `"truncated": true`, `"middle_partial": true`, fmt.Sprintf(`"middle": %q`, files[0])} {
+		if !strings.Contains(res.Text, s) {
+			t.Errorf("cell output missing %q", s)
+		}
+	}
+	if res.IsError || strings.Contains(res.Text, "Only the first") {
+		t.Error("expected a successful cell with its inline archive marker cut by the cell output cap")
+	}
+}
+
 func TestCellToolError(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t)
