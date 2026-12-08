@@ -1,7 +1,7 @@
 ---
 id: 40
 title: 'jsvm: 引入 test262 子集对照测试基建'
-status: open
+status: closed
 priority: low
 labels:
     - quality
@@ -11,6 +11,7 @@ relations:
         - 37
 created: "2026-12-08"
 updated: "2026-12-08"
+closed: "2026-12-08"
 ---
 
 来源:对 dquickts 实现的分析。dquickts 带完整 test262 harness(run-test262.c + test262.conf,按特性分组的已知失败清单)和 fuzz/ 目录。jsvm 已有自建 harness 与 fuzz 测试,但缺少"对照标准测试套件圈定子集"的机制。

@@ -16,6 +16,8 @@ Minimal Go coding agent for the terminal. The model's only tool is `run`: JavaSc
 - Compaction by hand: `-config` with a copy of the config and a small `compact_at` (`20000` or `1.5%`); prompt and tools alone are ~5k tokens, so lower values pause auto-compaction
 - UI testing: run in tmux (`tmux new-session -d -s ai -x 120 -y 40 './qit'`, then `send-keys`/`capture-pane`); shift+tab is `$'\e[Z'`, bracketed paste via `tmux paste-buffer -p`
 - `internal/jsvm/bench` is its own Go module (own `go.mod`), so `go test ./...` skips it
+- Offline test262: use a local tc39/test262 checkout or extracted snapshot at the `revision` in `internal/jsvm/testdata/test262.json`. Run `TEST262_DIR=/path/to/test262 go test ./internal/jsvm -run '^TestTest262Subset$' -count=1 -v`. Without a local suite it skips; a present but incomplete suite is an error. Nothing is downloaded.
+- The test262 baseline lists selected paths, not the full suite. Only the strict script variant runs; `unsupported` tracks excluded features and harness modes, while `fail` tracks observed spec differences (including intentional cell semantics). A changed classification or diagnostic fails the check. Add paths in sorted order and append `-test262-update` to regenerate results intentionally; review the diff. When changing upstream versions, update `revision` to match the supplied suite.
 
 ## Rules
 

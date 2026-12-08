@@ -1,0 +1,88 @@
+{
+  "revision": "7ab7fafa0003f73fc85c1b95d88094d33f7eb8bd",
+  "cases": [
+    {
+      "path": "test/annexB/language/function-code/function-redeclaration-block.js",
+      "status": "unsupported",
+      "reason": "flag: noStrict"
+    },
+    {
+      "path": "test/built-ins/Array/prototype/at/returns-item.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/built-ins/Array/prototype/at/returns-undefined-for-holes-in-sparse-arrays.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/built-ins/BigInt/prototype/toString/default-radix.js",
+      "status": "unsupported",
+      "reason": "feature: BigInt"
+    },
+    {
+      "path": "test/built-ins/Object/defineProperty/15.2.3.6-3-100.js",
+      "status": "unsupported",
+      "reason": "harness: propertyHelper.js (arguments)"
+    },
+    {
+      "path": "test/built-ins/String/prototype/at/index-argument-tointeger.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/built-ins/String/prototype/at/index-non-numeric-argument-tointeger.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/expressions/addition/S11.6.1_A4_T1.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/expressions/addition/S11.6.1_A4_T2.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/expressions/addition/S11.6.1_A4_T3.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/expressions/addition/S11.6.1_A4_T4.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/expressions/assignmenttargettype/direct-arrowfunction-2.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/expressions/class/elements/fields-string-name-propname-constructor.js",
+      "status": "unsupported",
+      "reason": "feature: class"
+    },
+    {
+      "path": "test/language/expressions/function/dflt-params-duplicates.js",
+      "status": "fail",
+      "reason": "parse: want SyntaxError, got no error"
+    },
+    {
+      "path": "test/language/statements/const/dstr/ary-ptrn-elem-ary-elem-init.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/statements/const/dstr/ary-ptrn-rest-not-final-obj.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/statements/for-await-of/async-func-decl-dstr-obj-empty-string.js",
+      "status": "unsupported",
+      "reason": "flag: async"
+    },
+    {
+      "path": "test/language/statements/let/dstr/ary-ptrn-elem-id-init-fn-name-arrow.js",
+      "status": "pass"
+    },
+    {
+      "path": "test/language/statements/return/S12.9_A1_T1.js",
+      "status": "fail",
+      "reason": "parse: want SyntaxError, got no error"
+    }
+  ]
+}
