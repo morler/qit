@@ -23,6 +23,48 @@ import (
 	"github.com/paul-nameless/qit/internal/tools"
 )
 
+func TestSubagentQuotaResumesAfterCompaction(t *testing.T) {
+	t.Parallel()
+	s, err := session.Create(session.CreateOptions{Cwd: t.TempDir(), Model: "m", Kind: session.Interactive})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	result := llm.Message{Role: llm.RoleUser, Blocks: []llm.Block{{Type: llm.BlockToolResult, ToolUseID: "old", Calls: make([]llm.InnerCall, 19)}}}
+	for i := range result.Blocks[0].Calls {
+		result.Blocks[0].Calls[i] = llm.InnerCall{Tool: "subagent", OK: i%2 == 0}
+	}
+	if err := s.Message(result, "m", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Compaction("summary", nil, "m", nil); err != nil {
+		t.Fatal(err)
+	}
+	ld, err := session.Load(s.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{Model: "m"}
+	tool := tools.Run(tools.Subagent(cfg.SubagentChoices()))
+	a := New(Options{Cwd: t.TempDir(), Config: cfg, Tool: tool, Subagent: func(context.Context, tools.SubagentTask, func(string)) (string, error) {
+		return "ok", nil
+	}})
+	call := func() llm.Block {
+		return tool.Execute(context.Background(), a.env, runCall("new", `return await subagent("x")`).ToolUses(), nopDisplay{})[0]
+	}
+	a.Load(s, ld)
+	if b := call(); b.IsError || !strings.HasSuffix(b.Text, "ok") {
+		t.Fatalf("last slot not usable: %+v", b)
+	}
+	if b := call(); !b.IsError || !strings.Contains(b.Text, "session quota exhausted") {
+		t.Fatalf("resumed quota not enforced: %+v", b)
+	}
+	a.Reset(nil)
+	if b := call(); b.IsError || b.Text != "ok" {
+		t.Fatalf("new session did not reset quota: %+v", b)
+	}
+}
+
 func entryLines(t *testing.T, entries ...session.Entry) string {
 	var b strings.Builder
 	for _, e := range entries {

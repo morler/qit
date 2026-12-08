@@ -77,7 +77,6 @@ type cell struct {
 	sem       chan struct{}
 	seq       int
 	toolCalls int
-	subagents int
 	cellReport
 	settled  bool
 	finished bool
@@ -274,7 +273,7 @@ func (c *cell) add(p *pendingCall) int {
 	return c.seq
 }
 
-func (c *cell) admit(t *Function) error {
+func (c *cell) admit() error {
 	switch {
 	case c.finished:
 		return errors.New(codeFinished)
@@ -282,13 +281,8 @@ func (c *cell) admit(t *Function) error {
 		return errors.New("interrupted by user")
 	case c.toolCalls >= maxCellCalls:
 		return fmt.Errorf("too many tool calls in one run call (limit %d); split the work across several run calls", maxCellCalls)
-	case t.Name == "subagent" && c.subagents >= maxCellSubagents:
-		return fmt.Errorf("too many subagent calls in one run call (limit %d)", maxCellSubagents)
 	}
 	c.toolCalls++
-	if t.Name == "subagent" {
-		c.subagents++
-	}
 	return nil
 }
 
@@ -327,6 +321,10 @@ func (c *cell) runTool(id int, t *Function, input json.RawMessage) outcome {
 		return o
 	}
 	defer func() { <-c.sem }()
+	if t.Name == "subagent" && !c.env.admitSubagent() {
+		o.res = errResult("subagent session quota exhausted (limit %d)", maxSessionSubagents)
+		return o
+	}
 	c.ui.ToolStart(innerID, label)
 	start := time.Now()
 	o.res, o.extra = callFunction(c.ctx, c.env, t, call, c.ui)

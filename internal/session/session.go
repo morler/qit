@@ -243,9 +243,10 @@ func hasMessages(path string, interactive bool) bool {
 }
 
 type Loaded struct {
-	Messages  []llm.Message
-	LastID    string
-	CtxTokens int
+	Messages      []llm.Message
+	LastID        string
+	CtxTokens     int
+	SubagentCalls int
 }
 
 func Entries(path string) ([]Entry, error) {
@@ -281,7 +282,28 @@ func Load(path string) (Loaded, error) {
 		return append([]llm.Message{llm.UserText(e.Summary)}, e.Kept...)
 	}))
 	ld.CtxTokens = contextTokens(entries)
+	ld.SubagentCalls = countSubagentCalls(entries)
 	return ld, nil
+}
+
+func countSubagentCalls(entries []Entry) int {
+	n := 0
+	for _, e := range entries {
+		if e.Type != TypeMessage || e.Message == nil {
+			continue
+		}
+		for _, b := range e.Message.Blocks {
+			if b.Type != llm.BlockToolResult {
+				continue
+			}
+			for _, call := range b.Calls {
+				if call.Tool == "subagent" {
+					n++
+				}
+			}
+		}
+	}
+	return n
 }
 
 func Replay(entries []Entry, compacted func(msgs []llm.Message, e Entry) []llm.Message) []llm.Message {

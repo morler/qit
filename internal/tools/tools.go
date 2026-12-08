@@ -94,31 +94,33 @@ type SubagentTask struct {
 	Profile string
 	Model   string
 	Effort  string
+	Inspect bool
 }
 
 type SubagentFunc func(ctx context.Context, task SubagentTask, progress func(string)) (string, error)
 
 type Env struct {
-	Cwd         string
-	Mode        func() config.Mode
-	Scratch     func() string
-	Writable    []string
-	Allow       []string
-	BashTimeout int
-	SpillDir    string
-	Subagent    SubagentFunc
-	Jobs        *Jobs
-	PreHook     Hook
-	PostHook    PostHook
-	evidence    atomic.Bool
-	repMu       sync.Mutex
-	repeats     map[string]int
-	wfMu        sync.Mutex
-	wf          []wfItem
-	files       fileTimes
-	gitOnce     sync.Once
-	git         []string
-	dotGit      string
+	Cwd          string
+	Mode         func() config.Mode
+	Scratch      func() string
+	Writable     []string
+	Allow        []string
+	BashTimeout  int
+	SpillDir     string
+	Subagent     SubagentFunc
+	Jobs         *Jobs
+	PreHook      Hook
+	PostHook     PostHook
+	evidence     atomic.Bool
+	subagentUsed atomic.Int32
+	repMu        sync.Mutex
+	repeats      map[string]int
+	wfMu         sync.Mutex
+	wf           []wfItem
+	files        fileTimes
+	gitOnce      sync.Once
+	git          []string
+	dotGit       string
 }
 
 func (e *Env) mode() config.Mode {

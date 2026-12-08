@@ -831,17 +831,45 @@ func TestCellSubagents(t *testing.T) {
 	if res.IsError || res.Text != "answer to slow" {
 		t.Errorf("the timeout did not pause for a subagent: %+v", res)
 	}
-	res = k.cellCtx(context.Background(), `await subagent("quick", {profile: "deep", effort: "high"}); while (true) {}`, 1)
+	res = k.cellCtx(context.Background(), `await subagent("quick", {profile: "deep", effort: "high", inspect: true}); while (true) {}`, 1)
 	if !strings.Contains(res.Text, "timed out after 1s") {
 		t.Errorf("the timeout was not re-armed after the subagent: %q", res.Text)
 	}
 	if len(tasks) < 2 {
 		t.Fatalf("tasks %+v", tasks)
 	}
-	if tasks[0] != (SubagentTask{Prompt: "slow", Profile: "fast"}) || tasks[1] != (SubagentTask{Prompt: "quick", Profile: "deep", Effort: "high"}) {
+	if tasks[0] != (SubagentTask{Prompt: "slow", Profile: "fast"}) || tasks[1] != (SubagentTask{Prompt: "quick", Profile: "deep", Effort: "high", Inspect: true}) {
 		t.Errorf("tasks %+v", tasks)
 	}
-	k.want(`let n = 0; try { for (; n < 25; n++) await subagent("q" + n) } catch (e) { return n + " " + e.message }`, "20 too many subagent calls in one run call (limit 20)")
+}
+
+func TestSubagentSessionQuota(t *testing.T) {
+	t.Parallel()
+	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
+	var runs atomic.Int32
+	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
+		runs.Add(1)
+		if task.Prompt == "fail" {
+			return "", fmt.Errorf("child failed")
+		}
+		return "ok", nil
+	}
+	k.want(`for (let i = 0; i < 17; i++) await subagent("q" + i); return "ok"`, "ok")
+	k.wantErr(`await subagent("fail")`, "subagent failed: child failed")
+	k.env.NewTurn()
+	res := k.cell(`
+		let calls = [];
+		for (let i = 0; i < 5; i++) calls.push(subagent("parallel" + i).catch(e => e.message));
+		const results = await Promise.all(calls);
+		return results.sort().join(";");`)
+	denied := "subagent session quota exhausted (limit 20)"
+	if res.IsError || res.Text != "ok;ok;"+strings.Join([]string{denied, denied, denied}, ";") || len(res.Calls) != 2 || runs.Load() != 20 {
+		t.Fatalf("runs %d, result %+v", runs.Load(), res)
+	}
+	res = k.wantErr(`await subagent("over quota")`, denied)
+	if len(res.Calls) != 0 || runs.Load() != 20 {
+		t.Fatalf("rejected call ran: %+v", res)
+	}
 }
 
 func TestSubagentRejectsUnknownEffort(t *testing.T) {
@@ -866,15 +894,15 @@ func TestSubagentSelfChoice(t *testing.T) {
 	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
 		return fmt.Sprintf("%+v", task), nil
 	}
-	k.want(`return await subagent("x", {effort: "low"})`, "{Prompt:x Profile: Model:main Effort:low}")
-	k.want(`return await subagent("x", {profile: "current"})`, "{Prompt:x Profile: Model:main Effort:}")
+	k.want(`return await subagent("x", {effort: "low"})`, "{Prompt:x Profile: Model:main Effort:low Inspect:false}")
+	k.want(`return await subagent("x", {profile: "current"})`, "{Prompt:x Profile: Model:main Effort: Inspect:false}")
 }
 
 func TestSubagentProfileMenu(t *testing.T) {
 	t.Parallel()
 	menu := []config.SubagentChoice{{Name: "fast", Model: "m-fast", UseFor: "search"}, {Name: "deep", Model: "m-deep", Effort: "high"}}
 	sub := Subagent(menu)
-	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
+	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
 		t.Errorf("doc:\n%s", sub.Code.Doc)
 	}
 	k := newCellKit(t, sub)

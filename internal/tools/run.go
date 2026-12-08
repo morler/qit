@@ -19,7 +19,6 @@ const (
 	defaultCellTimeout = 300
 	maxCellTimeout     = 1800
 	maxCellCalls       = 500
-	maxCellSubagents   = 20
 	maxCellImages      = 8
 	cellParallel       = 8
 	cellOutLines       = 2000
@@ -183,7 +182,7 @@ func (r *runner) toolFunc(name string) jsvm.HostFunc {
 		if c == nil || t == nil {
 			return jsvm.Undefined(), throwToolError(vm, name+" is not available", false, site)
 		}
-		if err := c.admit(t); err != nil {
+		if err := c.admit(); err != nil {
 			return jsvm.Undefined(), throwToolError(vm, err.Error(), false, site)
 		}
 		input, err := codeInput(vm, t, args)

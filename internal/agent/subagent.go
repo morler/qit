@@ -86,6 +86,9 @@ func (r *SubagentRunner) Args(task tools.SubagentTask) []string {
 	if r.SystemPromptFile != "" {
 		args = append(args, "-system-prompt-file", r.SystemPromptFile)
 	}
+	if task.Inspect {
+		return append(args, "-read-only")
+	}
 	switch r.Mode() {
 	case config.ModeReadOnly:
 		args = append(args, "-read-only")

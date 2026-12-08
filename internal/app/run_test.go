@@ -154,6 +154,14 @@ func TestSubagentModeFlagWinsOverProfile(t *testing.T) {
 		if got := startMode(args.opts, child); got != c.parent {
 			t.Errorf("profile %s under a %s parent starts in %s", c.profile, c.parent, got)
 		}
+		task.Inspect = true
+		args, err = parseArgs(runner.Args(task), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := startMode(args.opts, child); got != config.ModeReadOnly {
+			t.Errorf("inspect profile %s under a %s parent starts in %s", c.profile, c.parent, got)
+		}
 	}
 	if choices := cfg.SubagentChoices(); len(choices) != 3 {
 		t.Errorf("choices %+v", choices)

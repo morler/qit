@@ -17,9 +17,26 @@ type subagentArgs struct {
 	Prompt  string `json:"prompt"`
 	Profile string `json:"profile"`
 	Effort  string `json:"effort"`
+	Inspect bool   `json:"inspect"`
 }
 
-const SubagentTimeout = 30 * time.Minute
+const (
+	SubagentTimeout     = 30 * time.Minute
+	maxSessionSubagents = 20
+)
+
+func (e *Env) ResetSubagentQuota(used int) {
+	e.subagentUsed.Store(int32(min(used, maxSessionSubagents)))
+}
+
+func (e *Env) admitSubagent() bool {
+	for used := e.subagentUsed.Load(); used < maxSessionSubagents; used = e.subagentUsed.Load() {
+		if e.subagentUsed.CompareAndSwap(used, used+1) {
+			return true
+		}
+	}
+	return false
+}
 
 const subagentIntro = "run a task in a separate agent with a fresh context and get back only its final answer. Use it for self-contained side work (searching a codebase, reviewing, summarizing logs) to keep this conversation small, and run several at once for independent tasks. The subagent sees none of this conversation, so put every detail it needs in the prompt."
 
@@ -43,7 +60,7 @@ func subagentMenu(choices []config.SubagentChoice) string {
 }
 
 func subagentDoc(choices []config.SubagentChoice) string {
-	return "subagent(prompt, {profile, effort}) → string — " + subagentIntro + " It has the same functions and the current mode. At most " + strconv.Itoa(maxCellSubagents) + " per run call; the run timeout pauses while a subagent runs (each has its own " + strconv.Itoa(int(SubagentTimeout.Minutes())) + " minute limit). profile defaults to the first one below, effort to the profile's own.\n  Profiles:\n" + subagentMenu(choices)
+	return "subagent(prompt, {profile, effort, inspect}) → string — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session; the run timeout pauses while a subagent runs (each has its own " + strconv.Itoa(int(SubagentTimeout.Minutes())) + " minute limit). profile defaults to the first one below, effort to the profile's own.\n  Profiles:\n" + subagentMenu(choices)
 }
 
 func Subagent(choices []config.SubagentChoice) *Function {
@@ -58,7 +75,7 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			Name:     "subagent",
 			Params:   []string{"prompt"},
 			Required: 1,
-			Options:  []string{"profile", "effort"},
+			Options:  []string{"profile", "effort", "inspect"},
 			Doc:      subagentDoc(choices),
 		},
 		Label: func(env *Env, in json.RawMessage) string {
@@ -96,7 +113,7 @@ func Subagent(choices []config.SubagentChoice) *Function {
 }
 
 func subagentTask(c config.SubagentChoice, a subagentArgs) SubagentTask {
-	task := SubagentTask{Prompt: a.Prompt, Effort: a.Effort}
+	task := SubagentTask{Prompt: a.Prompt, Effort: a.Effort, Inspect: a.Inspect}
 	if c.Self {
 		task.Model = c.Model
 	} else {
