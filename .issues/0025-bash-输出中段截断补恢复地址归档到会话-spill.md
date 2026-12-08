@@ -8,8 +8,9 @@ labels:
 relations:
     related-to:
         - 23
+        - 48
 created: "2026-12-07"
-updated: "2026-12-07"
+updated: "2026-12-08"
 closed: "2026-12-07"
 ---
 
