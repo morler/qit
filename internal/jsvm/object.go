@@ -1,7 +1,6 @@
 package jsvm
 
 import (
-	"fmt"
 	"hash/maphash"
 	"math"
 	"sort"
@@ -27,6 +26,7 @@ const (
 	classNumber
 	classString
 	classDate
+	classDisposableStack
 )
 
 type propFlag uint8
@@ -46,7 +46,7 @@ type propKey string
 
 func strKey(s string) propKey { return propKey(s) }
 
-func symKey(sym *symbol) propKey { return propKey(fmt.Sprintf("\xffsym%p", sym)) }
+func symKey(sym *symbol) propKey { return propKey("\xff" + strconv.FormatUint(sym.id, 10)) }
 
 func (k propKey) isSym() bool { return len(k) > 0 && k[0] == 0xff }
 

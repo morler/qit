@@ -39,6 +39,7 @@
 // (iter.Pull), each with its own value stack; AbandonPending and Close unwind
 // the ones still suspended and drop queued jobs. The zero Value is the number
 // 0, not undefined: host functions should return Undefined() explicitly.
+// Interrupt, AbandonPending and Close do not guarantee resource disposal.
 //
 // # Limits
 //
@@ -72,6 +73,16 @@
 // covers arrays, strings, Map, Set and their keys/values/entries iterators;
 // there is no user-defined iterator protocol.
 //
+// Synchronous using declarations bind immutable names and capture each
+// resource's Symbol.dispose method at initialization. Scope exit invokes
+// the methods in reverse order, including on return, break, continue or throw;
+// for-of disposes on each iteration. At cell scope, disposal runs before the
+// cell finishes, but its global bindings persist like other cell declarations.
+// DisposableStack (use, adopt, defer, move, dispose and disposed), Symbol()
+// and Symbol.dispose are available. If disposal throws while another error is
+// pending, SuppressedError stores the new error and the prior error in error
+// and suppressed respectively. Disposers' return values are not awaited.
+//
 // Options.TypeAnnotations enables parse-time erasure of TypeScript syntax.
 // It defaults to false. qit's run tool enables it for cells. The parser
 // accepts variable, parameter and return annotations, generic parameters and
@@ -85,8 +96,8 @@
 // Unsupported syntax fails at compile time with "SyntaxError: unsupported:
 // <feature>" and a line number: classes, generators, getters and setters,
 // labels, tagged templates other than String.raw, for await, arguments,
-// BigInt, modules and dynamic import, with, eval, using declarations.
-// Missing builtins (Symbol, WeakMap, Proxy, Reflect, Intl, typed arrays)
+// BigInt, modules and dynamic import, with, eval, await using declarations.
+// Missing builtins (AsyncDisposableStack, WeakMap, Proxy, Reflect, Intl, typed arrays)
 // are ReferenceErrors. Date is complete except toLocaleString and
 // toLocaleTimeString, which throw; local time comes from time.Local and
 // toLocaleDateString prints MM/DD/YYYY. let and const have a temporal dead

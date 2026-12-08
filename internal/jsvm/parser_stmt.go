@@ -124,11 +124,13 @@ func (p *parser) parseStatementInner() node {
 				return p.parseFunction(true, true, t.pos)
 			}
 		}
-		if t.s == "using" && !t.escaped {
-			nt := p.peek()
-			if nt.t == tIdent && !nt.nl {
-				p.unsupported(t.pos, "using declarations")
-			}
+		if p.isAwaitUsing() {
+			p.unsupported(t.pos, "await using declarations")
+		}
+		if p.isUsing(false) {
+			d := p.parseVarDecl(false)
+			p.semicolon()
+			return d
 		}
 		nt := p.peek()
 		if nt.t == tPunct && nt.s == ":" {
@@ -161,11 +163,47 @@ func (p *parser) parseBlock() *blockStmt {
 	return &blockStmt{nodePos: nodePos{pos}, body: body}
 }
 
+func (p *parser) isUsing(inFor bool) bool {
+	if !p.isIdent("using") {
+		return false
+	}
+	nt := p.peek()
+	if nt.t != tIdent || nt.nl {
+		return false
+	}
+	if !inFor || nt.s != "of" || nt.escaped {
+		return true
+	}
+	save := p.lex.pos
+	p.lex.next()
+	after := p.lex.next()
+	p.lex.pos = save
+	return after.t == tPunct && (after.s == "=" || (p.typeErase && after.s == ":"))
+}
+
+func (p *parser) isAwaitUsing() bool {
+	if !p.fn.async || !p.isIdent("await") {
+		return false
+	}
+	save := p.lex.pos
+	using := p.lex.next()
+	if using.t != tIdent || using.s != "using" || using.escaped || using.nl {
+		p.lex.pos = save
+		return false
+	}
+	id := p.lex.next()
+	p.lex.pos = save
+	return id.t == tIdent && !id.nl
+}
+
 func (p *parser) parseVarDecl(noIn bool) *varDecl {
 	d := &varDecl{nodePos: nodePos{p.tok.pos}, kind: p.tok.s}
 	p.next()
 	for {
 		pos := p.tok.pos
+		if d.kind == "using" && p.tok.t != tIdent {
+			p.fail(pos, "Using declarations require an identifier")
+		}
 		target := p.parseBindingTarget()
 		if p.typeErase {
 			if _, ident := target.(*identNode); ident && !p.tok.nl && p.eat("!") {
@@ -193,8 +231,8 @@ func (p *parser) checkInit(kind string, target node, pos int) {
 	if _, ok := target.(*identNode); !ok {
 		p.fail(pos, "Missing initializer in destructuring declaration")
 	}
-	if kind == "const" {
-		p.fail(pos, "Missing initializer in const declaration")
+	if kind == "const" || kind == "using" {
+		p.fail(pos, "Missing initializer in %s declaration", kind)
 	}
 }
 
@@ -217,7 +255,7 @@ func (p *parser) parseSubStatement() node {
 	if p.isKw("function") || p.isKw("class") {
 		p.fail(p.tok.pos, "In strict mode code, functions can only be declared at top level or inside a block.")
 	}
-	if p.isKw("let") || p.isKw("const") {
+	if p.isKw("let") || p.isKw("const") || p.isUsing(false) {
 		p.fail(p.tok.pos, "Lexical declaration cannot appear in a single-statement context")
 	}
 	return p.parseStatement()
@@ -230,12 +268,18 @@ func (p *parser) parseFor() node {
 		p.unsupported(p.tok.pos, "for await")
 	}
 	p.expect("(")
+	if p.isAwaitUsing() {
+		p.unsupported(p.tok.pos, "await using declarations")
+	}
 	var init node
 	if p.is(";") {
-	} else if p.isKw("var") || p.isKw("let") || p.isKw("const") {
+	} else if p.isKw("var") || p.isKw("let") || p.isKw("const") || p.isUsing(true) {
 		d := p.parseVarDecl(true)
 		if p.isIdent("of") || p.isKw("in") {
 			of := p.isIdent("of")
+			if d.kind == "using" && !of {
+				p.fail(d.pos, "Using declarations are not allowed in for-in loops")
+			}
 			if len(d.decls) != 1 || d.decls[0].init != nil {
 				p.fail(d.pos, "Invalid left-hand side in for-%s loop: Must have a single binding.", map[bool]string{true: "of", false: "in"}[of])
 			}
@@ -334,6 +378,9 @@ func (p *parser) parseSwitch() node {
 		for !p.is("}") && !p.isKw("case") && !p.isKw("default") {
 			if p.tok.t == tEOF {
 				p.unexpected()
+			}
+			if p.isUsing(false) {
+				p.fail(p.tok.pos, "Using declarations in switch cases require a block")
 			}
 			c.body = p.appendStatement(c.body)
 		}

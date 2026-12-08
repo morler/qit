@@ -160,7 +160,9 @@ func typeOf(v Value) string {
 }
 
 type symbol struct {
-	desc string
+	id        uint64
+	desc      string
+	described bool
 }
 
 func ToString(v Value) string {

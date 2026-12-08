@@ -21,17 +21,18 @@ type cond func(*frame) bool
 type stmt func(*frame) ctl
 
 type frame struct {
-	vm     *VM
-	slots  []Value
-	cells  []*Value
-	ups    []*Value
-	this   Value
-	fnObj  *object
-	code   *funcCode
-	parent *frame
-	ret    Value
-	co     *coro
-	pos    int32
+	vm        *VM
+	slots     []Value
+	cells     []*Value
+	ups       []*Value
+	this      Value
+	fnObj     *object
+	code      *funcCode
+	parent    *frame
+	ret       Value
+	co        *coro
+	resources *[]disposable
+	pos       int32
 }
 
 type jsThrow struct{ v Value }

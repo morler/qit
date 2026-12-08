@@ -36,6 +36,7 @@ func (vm *VM) setupErrors() {
 		c := vm.errorCtor(n, p, base)
 		c.setProto(base)
 	}
+	vm.setupSuppressedError(base)
 }
 
 func (vm *VM) errorCtor(name string, proto *object, base *object) *object {
@@ -66,4 +67,32 @@ func (vm *VM) errorCtor(name string, proto *object, base *object) *object {
 	return vm.newCtor(name, 1, proto, func(vm *VM, this Value, args []Value) Value {
 		return build(vm, args, nil)
 	}, build)
+}
+
+func setSuppressed(o *object, err, suppressed Value) {
+	o.defineHidden("error", err)
+	o.defineHidden("suppressed", suppressed)
+}
+
+func (vm *VM) setupSuppressedError(base *object) {
+	const name = "SuppressedError"
+	proto := vm.newObjectProto(vm.errorProto)
+	proto.defineHidden("name", strV(name))
+	proto.defineHidden("message", emptyStr)
+	vm.errorProtos[name] = proto
+	build := func(vm *VM, args []Value, nt *object) Value {
+		o := &object{shape: vm.protoFrom(nt, proto).rootShape(), class: classError}
+		msg := ""
+		if v := arg(args, 2); !v.isUndef() {
+			msg = vm.toString(v)
+			o.defineHidden("message", strV(msg))
+		}
+		setSuppressed(o, arg(args, 0), arg(args, 1))
+		vm.attachStack(o, name, msg)
+		return objV(o)
+	}
+	c := vm.newCtor(name, 3, proto, func(vm *VM, this Value, args []Value) Value {
+		return build(vm, args, nil)
+	}, build)
+	c.setProto(base)
 }

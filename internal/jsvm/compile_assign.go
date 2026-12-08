@@ -167,6 +167,8 @@ func (c *compiler) memberAssign(m *memberNode, val expr) expr {
 					return v
 				}
 				if o.shape == ic.from && !o.noExt && o.class == classObject {
+					f.pos = p
+					f.vm.checkInheritedGetter(o, key)
 					o.shape = ic.to
 					o.slots = append(o.slots, v)
 					return v

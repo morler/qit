@@ -21,7 +21,7 @@ Rules:
 - The names {names} are set again at the start of every run call: don't use them for your own variables.
 - The call times out after %d s (timeout changes it, up to %d). bash() has its own timeout and then returns the output so far with timed_out true, so a hanging command does not stop your code.
 - A timeout or interrupt stops the code; variables assigned before it stay.
-- The language is a JavaScript subset: no classes, generators, getters or setters, Symbol, labels, BigInt, import or require. There is no fs, process or fetch: use the functions above. await sleep(ms) waits; there is no setTimeout.
+- The language is a JavaScript subset: no classes, generators, user-defined getters or setters, labels, BigInt, import or require. Synchronous using, Symbol.dispose and DisposableStack are supported; await using and AsyncDisposableStack are not. There is no fs, process or fetch: use the functions above. await sleep(ms) waits; there is no setTimeout.
 
 Examples
 Read a file:

@@ -1,7 +1,7 @@
 ---
 id: 37
 title: 'jsvm: 支持 using 声明与 DisposableStack(ERMS)'
-status: open
+status: closed
 priority: medium
 labels:
     - feature
@@ -10,6 +10,7 @@ relations:
         - 40
 created: "2026-12-08"
 updated: "2026-12-08"
+closed: "2026-12-08"
 ---
 
 来源:对 dquickts 实现的分析。jsvm doc.go 将 using 列为 unsupported,但模型越来越多地生成 using/DisposableStack 风格代码。dquickts 用 4 个新 opcode + DisposableStack/AsyncDisposableStack 实现,约 600 行,语义封闭、体量小,适合移植到 jsvm。

@@ -146,11 +146,11 @@ func (c *compiler) function(fn *funcNode, top bool) *funcCode {
 	if fn.exprBody != nil {
 		code.exprBody = c.expr(fn.exprBody)
 	} else if top {
-		code.body = c.cellBody(fn.body)
+		code.body = disposalScope(fn.scope, c.cellBody(fn.body))
 	} else if fn.bodyScope != nil {
 		code.body = c.block(fn.body, fn.bodyScope)
 	} else {
-		code.body = c.stmtList(fn.body)
+		code.body = disposalScope(fn.scope, c.stmtList(fn.body))
 	}
 	code.nslots, code.ncells = fs.nslots, fs.ncells
 	for _, b := range fs.ups {
@@ -508,7 +508,7 @@ func (c *compiler) blockEntry(s *scope) func(f *frame) {
 
 func (c *compiler) block(body []node, s *scope) stmt {
 	entry := c.blockEntry(s)
-	list := c.stmtList(body)
+	list := disposalScope(s, c.stmtList(body))
 	if entry == nil {
 		return list
 	}
@@ -616,7 +616,8 @@ func (c *compiler) stmt(n node) stmt {
 
 func (c *compiler) varDecl(d *varDecl) stmt {
 	var parts []func(f *frame)
-	isConst := d.kind == "const"
+	using := d.kind == "using"
+	isConst := d.kind == "const" || using
 	for _, dc := range d.decls {
 		if dc.init == nil {
 			if d.kind == "var" {
@@ -635,7 +636,15 @@ func (c *compiler) varDecl(d *varDecl) stmt {
 			} else {
 				st = c.initStore(id.ref, id.pos, isConst)
 			}
-			parts = append(parts, func(f *frame) { st(f, init(f)) })
+			if using {
+				parts = append(parts, func(f *frame) {
+					v := init(f)
+					addDisposable(f, v, id.pos)
+					st(f, v)
+				})
+			} else {
+				parts = append(parts, func(f *frame) { st(f, init(f)) })
+			}
 			continue
 		}
 		pat := c.patternDecl(dc.target, d.kind)
@@ -707,7 +716,7 @@ func (c *compiler) forStmt(t *forStmt) stmt {
 		update = c.exprDiscard(t.update)
 	}
 	body := c.stmt(t.body)
-	return func(f *frame) ctl {
+	return disposalScope(t.scope, func(f *frame) ctl {
 		vm := f.vm
 		if entry != nil {
 			entry(f)
@@ -735,7 +744,7 @@ func (c *compiler) forStmt(t *forStmt) stmt {
 			}
 		}
 		return ctlNone
-	}
+	})
 }
 
 func (c *compiler) loopTarget(left node) func(f *frame, v Value) {
@@ -746,7 +755,7 @@ func (c *compiler) loopTarget(left node) func(f *frame, v Value) {
 			if d.kind == "var" {
 				assign = c.store(id.ref, id.pos)
 			} else {
-				assign = c.initStore(id.ref, id.pos, d.kind == "const")
+				assign = c.initStore(id.ref, id.pos, d.kind == "const" || d.kind == "using")
 			}
 		} else {
 			assign = c.patternDecl(target, d.kind)
@@ -761,18 +770,33 @@ func (c *compiler) forOf(t *forInStmt) stmt {
 	entry := c.blockEntry(t.scope)
 	assign := c.loopTarget(t.left)
 	body := c.stmt(t.body)
-	p := int32(t.right.at())
+	step := func(f *frame, v Value) ctl {
+		if entry != nil {
+			entry(f)
+		}
+		assign(f, v)
+		return body(f)
+	}
+	if t.scope.using {
+		pos, bindAndRun := t.left.at(), step
+		step = func(f *frame, v Value) ctl {
+			return runDisposalScope(f, func(f *frame) ctl {
+				addDisposable(f, v, pos)
+				return bindAndRun(f, v)
+			})
+		}
+	}
+	p, using := int32(t.right.at()), t.scope.using
 	return func(f *frame) ctl {
 		vm := f.vm
+		if using && entry != nil {
+			entry(f)
+		}
 		iterable := right(f)
 		result := ctlNone
 		f.pos = p
 		vm.iterate(iterable, func(v Value) bool {
-			if entry != nil {
-				entry(f)
-			}
-			assign(f, v)
-			switch body(f) {
+			switch step(f, v) {
 			case ctlBreak:
 				return false
 			case ctlReturn:

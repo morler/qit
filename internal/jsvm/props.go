@@ -28,7 +28,10 @@ func (vm *VM) getV(v Value, k propKey) Value {
 	case boolT:
 		return vm.getProp(vm.boolProto, k, v)
 	case *symbol:
-		if k.str() == "description" {
+		if k == "description" {
+			if !r.described {
+				return undefined
+			}
 			return strV(r.desc)
 		}
 		return vm.getProp(vm.symbolProto, k, v)
@@ -73,7 +76,7 @@ func (vm *VM) getIndex(v Value, kv Value) Value {
 func (vm *VM) getProp(o *object, k propKey, recv Value) Value {
 	for p := o; p != nil; p = p.shape.proto {
 		if i := p.shape.lookup(k); i >= 0 {
-			return p.slots[i]
+			return vm.readSlot(p, i, recv)
 		}
 		if p.class != classObject {
 			if v, ok := vm.getExotic(p, k); ok {
@@ -84,13 +87,21 @@ func (vm *VM) getProp(o *object, k propKey, recv Value) Value {
 	return undefined
 }
 
+func (vm *VM) readSlot(o *object, i int, recv Value) Value {
+	v := o.slots[i]
+	if o.shape.props[i].flags&fAccessor != 0 {
+		return vm.call(v, recv, nil)
+	}
+	return v
+}
+
 func (vm *VM) getCached(o *object, k propKey, ic *getIC, recv Value) Value {
 	s := o.shape
 	if i := s.lookup(k); i >= 0 {
-		if !s.dict && o.class != classGlobal {
+		if !s.dict && o.class != classGlobal && s.props[i].flags&fAccessor == 0 {
 			ic.shape, ic.idx, ic.holder, ic.hshape = s, i, nil, nil
 		}
-		return o.slots[i]
+		return vm.readSlot(o, i, recv)
 	}
 	if o.class != classObject {
 		if v, ok := vm.getExotic(o, k); ok {
@@ -102,10 +113,10 @@ func (vm *VM) getCached(o *object, k propKey, ic *getIC, recv Value) Value {
 		return undefined
 	}
 	if i := p.shape.lookup(k); i >= 0 {
-		if !s.dict && !p.shape.dict && o.class != classGlobal {
+		if !s.dict && !p.shape.dict && o.class != classGlobal && p.shape.props[i].flags&fAccessor == 0 {
 			ic.shape, ic.idx, ic.holder, ic.hshape = s, i, p, p.shape
 		}
-		return p.slots[i]
+		return vm.readSlot(p, i, recv)
 	}
 	return vm.getProp(p, k, recv)
 }
@@ -215,11 +226,23 @@ func (vm *VM) setProp(o *object, k propKey, v Value) {
 	if o.class != classObject && vm.setExotic(o, k, v) {
 		return
 	}
+	vm.checkInheritedGetter(o, k)
 	if o.noExt {
 		vm.throwTypeError("Cannot add property " + k.String() + ", object is not extensible")
 	}
 	o.addProp(k, v, fDefault)
 	vm.track(32)
+}
+
+func (vm *VM) checkInheritedGetter(o *object, k propKey) {
+	for p := o.proto(); p != nil; p = p.proto() {
+		if i := p.shape.lookup(k); i >= 0 {
+			if p.shape.props[i].flags&fAccessor != 0 {
+				vm.throwTypeError("Cannot set property '" + k.String() + "' which has only a getter")
+			}
+			return
+		}
+	}
 }
 
 func (vm *VM) setCached(o *object, k propKey, v Value, ic *setIC) {
@@ -238,6 +261,7 @@ func (vm *VM) setCached(o *object, k propKey, v Value, ic *setIC) {
 		vm.setProp(o, k, v)
 		return
 	}
+	vm.checkInheritedGetter(o, k)
 	o.addProp(k, v, fDefault)
 	vm.track(32)
 	if !s.dict && !o.shape.dict && len(o.slots) == len(o.shape.props) {
@@ -417,6 +441,11 @@ func (vm *VM) copyDataProps(dst *object, src Value, exclude []propKey) {
 				continue
 			}
 			vm.defineOwn(dst, k, vm.getProp(r, k, src))
+		}
+		for _, p := range r.shape.props {
+			if p.key.isSym() && p.flags&(fEnumerable|fDeleted) == fEnumerable && !containsKey(exclude, p.key) {
+				vm.defineOwn(dst, p.key, vm.getProp(r, p.key, src))
+			}
 		}
 	case *jstr:
 		n := r.length()

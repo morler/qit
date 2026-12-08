@@ -86,6 +86,8 @@ func (vm *VM) setup() {
 	vm.setupObject()
 	vm.setupFunction()
 	vm.setupErrors()
+	vm.setupSymbol()
+	vm.setupDisposableStack()
 	vm.setupArray()
 	vm.setupString()
 	vm.setupNumber()
@@ -240,6 +242,9 @@ func jsParseFloat(s string) float64 {
 func (vm *VM) structuredClone(v Value, seen map[*object]*object) Value {
 	o, ok := v.r.(*object)
 	if !ok {
+		if _, symbol := v.r.(*symbol); symbol {
+			vm.throwError("DataCloneError", "symbol could not be cloned.")
+		}
 		return v
 	}
 	vm.enterNative()
@@ -520,8 +525,13 @@ func (vm *VM) setupObject() {
 			flags = fEnumerable
 		}
 		d := vm.newObject()
-		d.setOwnStr("value", vm.getProp(o, k, objV(o)))
-		d.setOwnStr("writable", boolV(flags&fWritable != 0))
+		if flags&fAccessor != 0 {
+			d.setOwnStr("get", o.slots[o.shape.lookup(k)])
+			d.setOwnStr("set", undefined)
+		} else {
+			d.setOwnStr("value", vm.getProp(o, k, objV(o)))
+			d.setOwnStr("writable", boolV(flags&fWritable != 0))
+		}
 		d.setOwnStr("enumerable", boolV(flags&fEnumerable != 0))
 		d.setOwnStr("configurable", boolV(flags&fConfigurable != 0))
 		return objV(d)
@@ -564,6 +574,8 @@ func objectToString(v Value) string {
 		return "[object String]"
 	case boolT:
 		return "[object Boolean]"
+	case *symbol:
+		return "[object Symbol]"
 	case *object:
 		switch r.class {
 		case classArray:
@@ -582,6 +594,8 @@ func objectToString(v Value) string {
 			return "[object Promise]"
 		case classDate:
 			return "[object Date]"
+		case classDisposableStack:
+			return "[object DisposableStack]"
 		}
 	}
 	return "[object Object]"
@@ -654,6 +668,9 @@ func (vm *VM) defineProperty(o *object, k propKey, d *object) {
 	}
 	if flag("configurable", exists && flags&fConfigurable != 0) {
 		nf |= fConfigurable
+	}
+	if flags&fAccessor != 0 && !vm.hasProperty(d, strKey("value")) && !vm.hasProperty(d, strKey("writable")) {
+		nf |= fAccessor
 	}
 	val := undefined
 	if exists {

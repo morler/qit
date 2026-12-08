@@ -37,6 +37,7 @@ type scope struct {
 	parent *scope
 	fn     *funcScope
 	funcs  []*funcNode
+	using  bool
 	isFunc bool
 	params *scope
 }
@@ -277,8 +278,11 @@ func (r *resolver) hoistLexical(s *scope, body []node) {
 				continue
 			}
 			kind := bLet
-			if t.kind == "const" {
+			if t.kind == "const" || t.kind == "using" {
 				kind = bConst
+			}
+			if t.kind == "using" {
+				s.using = true
 			}
 			for _, d := range t.decls {
 				for _, id := range boundNames(d.target, nil) {
@@ -334,6 +338,17 @@ func (r *resolver) needsCheck(b *binding) bool {
 	return check
 }
 
+func (r *resolver) varPattern(n node) {
+	for _, id := range boundNames(n, nil) {
+		for s := r.sc; s != nil && s.fn == r.fn; s = s.parent {
+			if b := s.vars[id.name]; b != nil && (b.kind == bLet || b.kind == bConst) {
+				r.fail(id.pos, "Identifier '"+id.name+"' has already been declared")
+			}
+		}
+	}
+	r.pattern(n)
+}
+
 func (r *resolver) declPattern(n node) {
 	saved := r.declaring
 	r.declaring = true
@@ -387,7 +402,7 @@ func (r *resolver) stmt(n node) {
 	case *varDecl:
 		for _, d := range t.decls {
 			if t.kind == "var" {
-				r.pattern(d.target)
+				r.varPattern(d.target)
 				if d.init != nil {
 					r.expr(d.init)
 				}
@@ -440,12 +455,19 @@ func (r *resolver) stmt(n node) {
 		r.subStmt(t.body)
 		r.popScope()
 	case *forInStmt:
-		r.expr(t.right)
+		d, declared := t.left.(*varDecl)
+		using := declared && d.kind == "using"
+		if !using {
+			r.expr(t.right)
+		}
 		t.scope = r.pushScope(false)
-		if d, ok := t.left.(*varDecl); ok {
+		if declared {
 			r.hoistLexical(t.scope, []node{d})
+			if using {
+				r.expr(t.right)
+			}
 			if d.kind == "var" {
-				r.pattern(d.decls[0].target)
+				r.varPattern(d.decls[0].target)
 			} else {
 				r.declPattern(d.decls[0].target)
 			}

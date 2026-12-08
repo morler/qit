@@ -111,7 +111,7 @@ func TestUnsupported(t *testing.T) {
 		"with (o) {}":                                        "with",
 		"eval('1')":                                          "eval",
 		"o.#x":                                               "classes (private names)",
-		"using r = f()":                                      "using declarations",
+		"await using r = f()":                                "await using declarations",
 	}
 	for src, what := range cases {
 		vm := New(Options{})
@@ -124,7 +124,6 @@ func TestUnsupported(t *testing.T) {
 	vm := New(Options{})
 	for src, want := range map[string]string{
 		"new Date().toLocaleString()":                "TypeError: unsupported: Date.prototype.toLocaleString",
-		"Symbol('x')":                                "ReferenceError: Symbol is not defined",
 		"new WeakMap()":                              "ReferenceError: WeakMap is not defined",
 		"Object.defineProperty({}, 'x', {get() {}})": "TypeError: unsupported: accessor properties",
 		"new Function('return 1')":                   "EvalError: unsupported: Function constructor",
