@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -179,9 +180,12 @@ func TestReadOnlySandboxBlocksWrites(t *testing.T) {
 	allowed, _ := filepath.EvalSymlinks(t.TempDir())
 	target := filepath.Join(t.TempDir(), "probe.txt")
 	t.Cleanup(func() { os.Remove(target) })
-	out, _ := sandboxCmd(context.Background(), "echo x > "+target, allowed).CombinedOutput()
-	if _, err := os.Stat(target); err == nil || !strings.Contains(string(out), "not permitted") && !strings.Contains(string(out), "Read-only file system") {
-		t.Errorf("sandbox allowed a write outside TMP: %s", out)
+	out, err := sandboxCmd(context.Background(), "echo x > "+target, allowed).CombinedOutput()
+	if _, exited := errors.AsType[*exec.ExitError](err); !exited {
+		t.Errorf("write outside TMP should exit with a failure: %v %s", err, out)
+	}
+	if _, statErr := os.Stat(target); !os.IsNotExist(statErr) {
+		t.Errorf("write outside TMP should not create the file: stat %v, output %s", statErr, out)
 	}
 	if err := sandboxCmd(context.Background(), "echo ok > "+filepath.Join(allowed, "ok.txt"), allowed).Run(); err != nil {
 		t.Errorf("write to the allowed dir failed: %v", err)
@@ -304,8 +308,8 @@ func TestLinuxSandboxDeniesExec(t *testing.T) {
 	allowed, _ := filepath.EvalSymlinks(t.TempDir())
 	for _, bin := range denied {
 		out, err := sandboxCmd(context.Background(), bin+" --help", allowed).CombinedOutput()
-		if err == nil || !strings.Contains(string(out), "Permission denied") {
-			t.Errorf("%s ran under the sandbox: %v %s", bin, err, out)
+		if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 126 {
+			t.Errorf("expected bash to refuse to execute %s (exit 126): %v %s", bin, err, out)
 		}
 	}
 	if out, err := sandboxCmd(context.Background(), "ls /", allowed).CombinedOutput(); err != nil {

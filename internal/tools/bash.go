@@ -330,8 +330,11 @@ func runBash(ctx context.Context, env *Env, in json.RawMessage, progress func(st
 	if err != nil {
 		return errResult("%v", err)
 	}
-	if env.project() {
-		run.output = projectHint(run.output)
+	if env.project() && run.code > 0 && !run.interrupted {
+		if run.output != "" {
+			run.output += "\n"
+		}
+		run.output += projectFailureHint
 	}
 	res := run.value()
 	if !res.IsError && !run.timedOut && !run.truncated && utf8.ValidString(run.output) && isGoTestOrBuild(a.Command) {

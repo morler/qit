@@ -94,8 +94,11 @@ func TestProjectModeSandboxesBash(t *testing.T) {
 		in, _ := json.Marshal(bashArgs{Command: cmd})
 		return runBash(context.Background(), env, in, nil).Text
 	}
-	if out := run(`echo in > inside.txt && f=$(mktemp) && echo t > "$f" && echo "mktemp ok"`); !strings.Contains(out, "mktemp ok") {
-		t.Errorf("mktemp and temp writes should work: %s", out)
+	if out := run(`echo in > inside.txt && f=$(mktemp) && echo t > "$f" && echo "mktemp ok"`); !strings.Contains(out, "mktemp ok") || strings.Contains(out, projectFailureHint) {
+		t.Errorf("mktemp and temp writes should work without a project-mode hint: %s", out)
+	}
+	if out := run("false"); !strings.Contains(out, projectFailureHint) {
+		t.Errorf("failure without shell diagnostics should carry the project-mode hint: %s", out)
 	}
 	for _, p := range []string{filepath.Join(proj, "inside.txt")} {
 		if _, err := os.Stat(p); err != nil {

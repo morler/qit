@@ -328,14 +328,7 @@ func samePath(a, b string) bool {
 	return a == b
 }
 
-const projectDenialHint = "\n(project mode: writes outside the working directory, temp and build caches are blocked, and so are .git/config and .git/hooks)"
-
-func projectHint(out string) string {
-	if low := strings.ToLower(out); strings.Contains(low, "operation not permitted") || strings.Contains(low, "read-only file system") {
-		return out + projectDenialHint
-	}
-	return out
-}
+const projectFailureHint = "(project mode: if this was a write failure, check the sandbox limits: writes outside the working directory, temp and build caches are blocked, and so are .git/config and .git/hooks)"
 
 var darwinTempDir = sync.OnceValue(func() string {
 	if runtime.GOOS != "darwin" {
