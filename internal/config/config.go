@@ -411,13 +411,13 @@ func (c *Config) applyDefaults() {
 		c.BashTimeout = 120
 	}
 	if len(c.InstructionFile) == 0 {
-		c.InstructionFile = []string{"~/.claude/CLAUDE.md", "CLAUDE.md", "AGENTS.md", "CLAUDE.local.md"}
+		c.InstructionFile = []string{"~/.agents/AGENTS.md", "AGENTS.md"}
 	}
 	if len(c.SkillDirs) == 0 {
-		c.SkillDirs = []string{"~/.claude/skills", ".claude/skills", filepath.Join(Dir(), "skills")}
+		c.SkillDirs = []string{"~/.agents/skills", ".claude/skills", filepath.Join(Dir(), "skills")}
 	}
 	if len(c.HookFiles) == 0 {
-		c.HookFiles = []string{"~/.claude/settings.json", ".claude/settings.json", ".claude/settings.local.json", filepath.Join(Dir(), "settings.json")}
+		c.HookFiles = []string{"~/.agents/settings.json", ".claude/settings.json", ".claude/settings.local.json", filepath.Join(Dir(), "settings.json")}
 	}
 }
 

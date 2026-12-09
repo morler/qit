@@ -9,7 +9,7 @@ A small coding agent for the terminal, built just because.
 - **Minimal.** One Go binary, about 20 MB of RAM, plain scrolling output instead of a fullscreen UI.
 - **One dependency**, vendored: `golang.org/x/sys` for the terminal. Everything else is the standard library.
 - **Reuse.** One small built-in fuzzy picker serves every menu: the `/` command list, `@` files, ctrl+r prompt history, `/resume` sessions and `/config`; `qit pick` offers it to scripts, and fzf can replace it. `$EDITOR` (long prompts), `$PAGER` (history), `pbcopy` (copy) and `terminal-notifier` (notifications) do the rest. See [External tools](#external-tools).
-- **Claude Code compatible:** reads `CLAUDE.md`/`AGENTS.md` from every directory between the git root and the working directory (outermost first), plus skills, commands and hooks from the usual places.
+- **Shared agent instructions:** reads `~/.agents/AGENTS.md`, then `AGENTS.md` from every directory between the git root and the working directory (outermost first). Global skills, commands and hooks default to `~/.agents/skills`, `~/.agents/commands` and `~/.agents/settings.json`; project `.claude` and qit config-directory locations for these resources are still supported.
 
 ## What it does
 
@@ -57,6 +57,8 @@ go install github.com/paul-nameless/qit@latest
 Top-level keys apply to every profile; a profile overrides them. `qit -p opus` picks a profile for that run; `/profile opus` switches while running and makes it the default for next time; `-model` overrides the model for one run. A provider's key comes from `api_key` (the key itself), `api_key_shell` (a command that prints it, so the key stays out of the file), or the environment: `ANTHROPIC_API_KEY` for `"api": "anthropic"`, `GOOGLE_API_KEY` for `"api": "gemini"`, `OPENROUTER_API_KEY` only for an openrouter.ai `base_url`, and `OPENAI_API_KEY` for any other host, so an environment key is never sent to a server it doesn't belong to.
 
 `subagent_profiles` lists the profiles the agent may run as subagents (the first is the default); without it subagents run with the agent's own setup. A subagent runs as `qit -p <name>`: the profile gives it the model side (model, provider, effort, limits, `system_prompt_file`, `instruction_files`, `skill_dirs`), never more access; subagents inherit the parent's mode at launch unless called with `{inspect: true}`, which forces read-only mode. The parent's `project_writable`, `read_only_allow`, MCP servers and hook files still apply. Each session can attempt up to 20 subagent calls, including failed calls; the quota survives compaction and resume, and `/clear` starts a new quota. If the project's hooks changed since the parent trusted them, its subagents refuse to start until you restart qit and review them. A profile's `use_for` tells the agent when to pick it. qit prints the menu under the banner at start and after a `/profile` that changes it. `Agent`/`Task` hooks get `tool_input.profile` (no longer `model`). Set `"subagent_policy": "proactive"` to add a short per-turn hint that guides the model to delegate independent exploration, searches, reviews and summaries (several at once when they are unrelated), while leaving small edits, connected conversation, turns that already delegated and requests not to delegate alone. It never starts a subagent by itself; `/config subagent_policy` switches it at runtime and saves the change.
+
+To keep loading legacy `CLAUDE.md` files, list them explicitly in `instruction_files`. Use `skill_dirs` and `hook_files` to override their defaults as well.
 
 Some gateways need extra request headers. For example OpenCode Go answers `400 MissingSessionID` unless every request carries `x-opencode-session`. Add `headers` to a provider (or to the top level / a profile); the value `{session_id}` becomes one stable id per run, so retries and turns keep the same routing:
 
@@ -135,7 +137,7 @@ qit -r [id]                     # pick a session to resume, or resume <id>
 qit -q "fix the failing test"   # one prompt, answer on stdout
 qit -q "list files" -json       # stream the session entries (meta, message, compaction, drop, usage) as JSON lines on stdout; with -c or -r <id>, the meta line then this run's entries
 git diff | qit -q "review this"
-cat notes.md | qit -no-tools -q "summarize"   # no tools: the model answers from the prompt and stdin alone and can't read files or run commands (hooks still run); the system prompt is only qit's short no-tools prompt or your -system-prompt-file, without CLAUDE.md or the environment block
+cat notes.md | qit -no-tools -q "summarize"   # no tools: the model answers from the prompt and stdin alone and can't read files or run commands (hooks still run); the system prompt is only qit's short no-tools prompt or your -system-prompt-file, without instruction files or the environment block
 ```
 
 Keys: shift+tab cycles yolo, read-only and project, ctrl+g opens `$EDITOR`, ctrl+r searches past prompts, `@` picks files, alt+c copies the session id (on macOS the terminal must send Option as Alt), alt+enter adds a newline, esc or ctrl+c stops the agent. Text typed while it works is sent with the next tool results.

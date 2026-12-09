@@ -152,6 +152,7 @@ func trust(dir string, set hookSet) error {
 
 func SplitHookFiles(files []string) (user, project []string) {
 	userFiles := map[string]bool{
+		filepath.Join(config.Home(), ".agents", "settings.json"):       true,
 		filepath.Join(config.Home(), ".claude", "settings.json"):       true,
 		filepath.Join(config.Home(), ".claude", "settings.local.json"): true,
 		filepath.Join(config.Dir(), "settings.json"):                   true,

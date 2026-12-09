@@ -171,7 +171,7 @@ func (r *repl) pickProfile() (string, bool) {
 func (r *repl) pickSkill() (string, bool) {
 	items := r.skillItems()
 	if len(items) == 0 {
-		r.display.Info("no skills found in ~/.claude/skills or .claude/skills")
+		r.display.Info("no skills found in configured skill_dirs")
 		return "", false
 	}
 	erased := false

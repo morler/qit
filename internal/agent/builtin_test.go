@@ -23,6 +23,47 @@ func isolateHome(t *testing.T) string {
 	return home
 }
 
+func TestDefaultAgentResources(t *testing.T) {
+	home := isolateHome(t)
+	project := t.TempDir()
+	for path, body := range map[string]string{
+		filepath.Join(home, ".agents", "AGENTS.md"):               "global agent instructions",
+		filepath.Join(project, "AGENTS.md"):                       "project agent instructions",
+		filepath.Join(project, "CLAUDE.md"):                       "legacy project instructions",
+		filepath.Join(home, ".agents", "skills", "s", "SKILL.md"): "---\nname: s\ndescription: global skill\n---\nbody",
+		filepath.Join(home, ".agents", "commands", "hello.md"):    "global command",
+		filepath.Join(home, ".agents", "settings.json"):           "{}",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := config.Load("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	skills, sys := LoadPrompt(project, cfg, "")
+	if !strings.Contains(sys.Text[:sys.Static], "global agent instructions") ||
+		!strings.Contains(sys.Text[sys.Static:sys.Session], "project agent instructions") ||
+		strings.Contains(sys.Text, "legacy project instructions") {
+		t.Errorf("unexpected instruction blocks: %q", sys.Text)
+	}
+	if !slices.ContainsFunc(skills, func(s Skill) bool { return s.Name == "s" }) {
+		t.Errorf("global skill missing: %v", skills)
+	}
+	want := Command{Name: "hello", Path: filepath.Join(home, ".agents", "commands", "hello.md")}
+	if got := LoadCommands(ProjectRoots(project)); !slices.Contains(got, want) {
+		t.Errorf("global command missing: %v", got)
+	}
+	hooks, _ := SplitHookFiles(ExpandPaths([]string{project}, cfg.HookFiles))
+	if !slices.Contains(hooks, filepath.Join(home, ".agents", "settings.json")) {
+		t.Errorf("global hooks missing: %v", hooks)
+	}
+}
+
 func TestBuiltinSkillInStaticPrompt(t *testing.T) {
 	isolateHome(t)
 	cfg := config.Config{SkillDirs: []string{".claude/skills"}}

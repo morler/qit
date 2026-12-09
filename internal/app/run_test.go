@@ -532,13 +532,13 @@ func TestMalformedHookFileFailsStartup(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("QI_CONFIG_DIR", filepath.Join(home, ".config", "qit"))
-	bad := filepath.Join(home, ".claude", "settings.json")
+	bad := filepath.Join(home, ".agents", "settings.json")
 	os.MkdirAll(filepath.Dir(bad), 0o700)
 	os.WriteFile(bad, []byte("{\"hooks\": {\"PreToolUse\": [}}"), 0o600)
 	cfgPath := filepath.Join(home, "config.json")
 	os.WriteFile(cfgPath, []byte(`{"api_key": "k", "base_url": "http://127.0.0.1:1"}`), 0o600)
 	err := run(options{query: "hi", configPath: cfgPath})
-	if err == nil || err.Error() != "hooks: ~/.claude/settings.json: invalid JSON at line 1; fix it or remove it from hook_files" {
+	if err == nil || err.Error() != "hooks: ~/.agents/settings.json: invalid JSON at line 1; fix it or remove it from hook_files" {
 		t.Fatalf("startup with a malformed hook file: %v", err)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(home, ".local", "share", "qit")); len(entries) > 0 {
@@ -741,7 +741,7 @@ func TestSubagentFailsOnChangedProjectHooks(t *testing.T) {
 	}
 	writeHooks("true")
 	roots := agent.ProjectRoots(cwd)
-	all := agent.ExpandPaths(roots, []string{"~/.claude/settings.json", ".claude/settings.json"})
+	all := agent.ExpandPaths(roots, []string{"~/.agents/settings.json", ".claude/settings.json"})
 	child := func(hookFiles []string) error {
 		t.Helper()
 		access, err := config.EncodeAccess(config.Access{HookFiles: hookFiles})

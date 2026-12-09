@@ -15,11 +15,12 @@ func TestSplitHookFiles(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("QI_CONFIG_DIR", filepath.Join(home, ".config", "qit"))
-	user := filepath.Join(home, ".claude", "settings.json")
+	user := filepath.Join(home, ".agents", "settings.json")
+	legacy := filepath.Join(home, ".claude", "settings.json")
 	plugin := filepath.Join(home, ".claude", "plugins", "x", ".claude", "settings.json")
 	proj := "/work/repo/.claude/settings.json"
-	u, p := SplitHookFiles([]string{user, plugin, proj})
-	if len(u) != 1 || u[0] != user || len(p) != 2 {
+	u, p := SplitHookFiles([]string{user, legacy, plugin, proj})
+	if !slices.Equal(u, []string{user, legacy}) || !slices.Equal(p, []string{plugin, proj}) {
 		t.Errorf("split user=%v project=%v", u, p)
 	}
 }

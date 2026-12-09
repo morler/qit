@@ -199,7 +199,7 @@ func LoadCommands(roots []string) []Command {
 	for _, root := range slices.Backward(roots) {
 		dirs = append(dirs, filepath.Join(root, ".claude", "commands"))
 	}
-	dirs = append(dirs, config.ExpandHome("~/.claude/commands"), filepath.Join(config.Dir(), "commands"))
+	dirs = append(dirs, config.ExpandHome("~/.agents/commands"), filepath.Join(config.Dir(), "commands"))
 	for _, root := range dirs {
 		_ = filepath.WalkDir(root, func(path string, e os.DirEntry, err error) error {
 			if err != nil || e.IsDir() || !strings.HasSuffix(path, ".md") || strings.HasPrefix(e.Name(), ".") {

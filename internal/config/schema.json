@@ -135,17 +135,17 @@
       "enum": ["off", "proactive"]
     },
     "instruction_files": {
-      "description": "Instruction files added to the system prompt. Relative paths are looked up in every directory from the git root down to the working directory (outermost first), so monorepo subdirectories inherit enclosing conventions; duplicate paths and identical file contents are skipped. ~ is expanded. Default: [\"~/.claude/CLAUDE.md\", \"CLAUDE.md\", \"AGENTS.md\", \"CLAUDE.local.md\"].",
+      "description": "Instruction files added to the system prompt. Relative paths are looked up in every directory from the git root down to the working directory (outermost first), so monorepo subdirectories inherit enclosing conventions; duplicate paths and identical file contents are skipped. ~ is expanded. Default: [\"~/.agents/AGENTS.md\", \"AGENTS.md\"].",
       "type": "array",
       "items": { "type": "string" }
     },
     "skill_dirs": {
-      "description": "Directories searched for */SKILL.md. Relative paths are looked up in the git root and the working directory. Default: [\"~/.claude/skills\", \".claude/skills\", \"~/.config/qit/skills\"].",
+      "description": "Directories searched for */SKILL.md. Relative paths are looked up in the git root and the working directory. Default: [\"~/.agents/skills\", \".claude/skills\", \"~/.config/qit/skills\"].",
       "type": "array",
       "items": { "type": "string" }
     },
     "hook_files": {
-      "description": "Claude Code settings files whose hooks run. Project files run only after the project is trusted. Default: [\"~/.claude/settings.json\", \".claude/settings.json\", \".claude/settings.local.json\", \"~/.config/qit/settings.json\"]. Subagents use the hook files the agent started with, not their profile's.",
+      "description": "Claude Code settings files whose hooks run. Project files run only after the project is trusted. Default: [\"~/.agents/settings.json\", \".claude/settings.json\", \".claude/settings.local.json\", \"~/.config/qit/settings.json\"]. Subagents use the hook files the agent started with, not their profile's.",
       "type": "array",
       "items": { "type": "string" }
     },

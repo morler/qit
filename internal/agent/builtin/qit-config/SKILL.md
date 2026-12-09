@@ -47,7 +47,7 @@ Run `qit -check-config` (add `-config path.json` when relevant). It loads the co
 
 When a change takes effect in a running session:
 - Most keys, including `system_prompt_file`, `skill_dirs`, `instruction_files` and `builtin_skills`: after `/profile <name>`, which re-reads the file and rebuilds the system prompt.
-- Edits inside the system prompt file, skills, commands or CLAUDE.md files: `/reload`.
+- Edits inside the system prompt file, skills, commands or instruction files: `/reload`.
 - `mcp`, `hook_files`: only after restarting qit.
 - `mode` (`yolo`, `project`, `read-only`; globally or per profile) and `read_only`: at start, and on `/profile` to a profile that sets one; shift+tab switches the mode in a running session.
 - `run_code`, `show_reasoning`, `terminal_images` and `subagent_policy`: the user can also switch them with `/config`, which saves the change to the file (into the active profile when the profile sets the key).

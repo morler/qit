@@ -53,7 +53,7 @@ func init() {
 		{name: "clear", help: "start a new session", short: "start a new session", run: func(r *repl, _ string) { r.clear() }},
 		{name: "usage", help: "spend of this session (with its subagents), each of the last 7 days and the last 30 days, by model and by project, from all session files; cost the provider reported is exact (OpenRouter), the rest is estimated (~) from models.dev prices, refreshed daily; models it does not list show no price", short: "show spend: session, days, models, projects", run: (*repl).usage},
 		{name: "context", help: "show what takes space in the context", short: "show what takes space in the context", run: func(r *repl, _ string) { r.display.Info(r.agent.ContextReport()) }},
-		{name: "reload", help: "re-read skills, commands and CLAUDE.md files (rebuilds the cached prompt)", short: "re-read skills, commands and CLAUDE.md files", run: func(r *repl, _ string) { r.reload() }},
+		{name: "reload", help: "re-read skills, commands and instruction files (rebuilds the cached prompt)", short: "re-read skills, commands and instruction files", run: func(r *repl, _ string) { r.reload() }},
 		{name: "compact", args: "[focus]", help: "summarize the conversation to free context (optional focus for the summary)", short: "summarize the conversation to free context", run: (*repl).compact},
 		{name: "resume", args: "[id]", help: "switch to another session of this directory (picker without id)", short: "switch to another session", run: func(r *repl, args string) { r.report(r.resume(args)) }},
 		{name: "history", help: "open the whole conversation in the pager", short: "open the conversation in the pager", run: func(r *repl, _ string) { r.report(r.showHistory()) }},
