@@ -11,14 +11,18 @@ const (
 	lineBullet
 	lineFence
 	lineCode
+	lineRaw
 	lineTable
 )
 
 type markdown struct {
 	out     strings.Builder
 	pending string
+	held    strings.Builder
+	hold    bool
 	line    lineKind
 	fence   int
+	marker  byte
 	bold    bool
 	code    bool
 	link    bool
@@ -32,6 +36,14 @@ type markdown struct {
 
 func (m *markdown) feed(s string) string {
 	m.out.Reset()
+	if m.hold {
+		m.held.WriteString(s)
+		if !strings.Contains(s, "\n") {
+			return ""
+		}
+		m.releaseHeld()
+		s = ""
+	}
 	m.pending += s
 	for m.pending != "" {
 		n := m.step(false)
@@ -43,8 +55,23 @@ func (m *markdown) feed(s string) string {
 	return m.out.String()
 }
 
+func (m *markdown) releaseHeld() {
+	m.pending = m.held.String()
+	m.held.Reset()
+	m.hold = false
+}
+
 func (m *markdown) flush() string {
+	s := m.flushLine()
+	m.fence = 0
+	return s
+}
+
+func (m *markdown) flushLine() string {
 	m.out.Reset()
+	if m.hold {
+		m.releaseHeld()
+	}
 	for m.pending != "" {
 		m.pending = m.pending[m.step(true):]
 	}
@@ -53,7 +80,6 @@ func (m *markdown) flush() string {
 	}
 	m.endTable()
 	m.endLine()
-	m.fence = 0
 	return m.out.String()
 }
 
@@ -70,7 +96,7 @@ func (m *markdown) step(final bool) int {
 	switch m.line {
 	case linePending:
 		return m.startLine(final)
-	case lineFence, lineCode:
+	case lineFence, lineCode, lineRaw:
 		n := strings.IndexByte(m.pending, '\n')
 		if n < 0 {
 			n = len(m.pending)
@@ -82,9 +108,18 @@ func (m *markdown) step(final bool) int {
 }
 
 func (m *markdown) startLine(final bool) int {
-	kind, skip, prefix, ok := classify(m.pending, m.fence, final)
+	kind, skip, prefix, ok := classify(m.pending, m.fence, m.marker, final)
 	if !ok {
 		return 0
+	}
+	if kind == linePlain {
+		kind, ok = m.tableKind(final)
+		if !ok {
+			m.hold = true
+			m.held.WriteString(m.pending)
+			m.pending = ""
+			return 0
+		}
 	}
 	if kind != lineTable {
 		m.endTable()
@@ -107,7 +142,8 @@ func (m *markdown) toggleFence() {
 		return
 	}
 	body, _ := listBody(strings.TrimLeft(m.pending, " \t"))
-	m.fence = backticks(body)
+	m.marker = body[0]
+	m.fence = fenceRun(body, m.marker)
 }
 
 func listBody(rest string) (string, bool) {
@@ -140,7 +176,14 @@ func backticks(s string) int {
 	return len(s) - len(strings.TrimLeft(s, "`"))
 }
 
-func classify(s string, fence int, final bool) (lineKind, int, string, bool) {
+func fenceRun(s string, marker byte) int {
+	if marker == '`' || marker == '~' {
+		return len(s) - len(strings.TrimLeft(s, string(marker)))
+	}
+	return 0
+}
+
+func classify(s string, fence int, marker byte, final bool) (lineKind, int, string, bool) {
 	line, _, hasNL := strings.Cut(s, "\n")
 	final = final || hasNL
 	rest := strings.TrimLeft(line, " \t")
@@ -149,20 +192,17 @@ func classify(s string, fence int, final bool) (lineKind, int, string, bool) {
 	if fence > 0 {
 		body, partial = rest, false
 	}
-	if !final && (partial || strings.Trim(body, "` ") == "") {
+	if !final && (partial || strings.Trim(body, "`~ ") == "") {
 		return linePending, 0, "", false
 	}
 	if fence > 0 {
-		if backticks(rest) >= fence && strings.TrimRight(rest, "` ") == "" {
+		if fenceRun(rest, marker) >= fence && strings.TrimRight(rest, string(marker)+" ") == "" {
 			return lineFence, 0, "", true
 		}
 		return lineCode, 0, "", true
 	}
-	if backticks(body) >= 3 {
+	if body != "" && fenceRun(body, body[0]) >= 3 {
 		return lineFence, 0, "", true
-	}
-	if strings.HasPrefix(rest, "|") {
-		return lineTable, 0, "", true
 	}
 	if hashes := len(rest) - len(strings.TrimLeft(rest, "#")); hashes > 0 && hashes <= 6 {
 		switch after := rest[hashes:]; {
@@ -371,6 +411,49 @@ func (m *markdown) endLine() {
 		m.out.WriteString(Reset)
 	}
 	m.line, m.bold, m.code, m.link, m.cur, m.prev = linePending, false, false, false, "", 0
+}
+
+func indentedCode(line string) bool {
+	width := 0
+	for _, r := range line {
+		if r == '\t' {
+			return true
+		}
+		if r != ' ' {
+			break
+		}
+		width++
+		if width == 4 {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *markdown) tableKind(final bool) (lineKind, bool) {
+	line, tail, hasNL := strings.Cut(m.pending, "\n")
+	if !hasNL && !final {
+		return linePending, false
+	}
+	if indentedCode(line) {
+		return lineRaw, true
+	}
+	if len(m.table) == 1 || len(m.table) > 1 && hasPipe(line) {
+		return lineTable, true
+	}
+	if len(m.table) == 0 && hasPipe(line) {
+		sep, _, done := strings.Cut(tail, "\n")
+		if !done && !final {
+			return linePending, false
+		}
+		if !indentedCode(sep) && isSeparator(sep) && len(splitRow(line)) == len(splitRow(sep)) {
+			return lineTable, true
+		}
+	}
+	if strings.HasPrefix(strings.TrimSpace(line), "|") {
+		return lineRaw, true
+	}
+	return linePlain, true
 }
 
 func (m *markdown) tableRow() int {

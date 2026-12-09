@@ -51,8 +51,8 @@ func TestMarkdownStreaming(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"# Plan\n\n- **step** one with `code`\n- two\n\n```sh\ngo test ./...\n```\ndone *", "Plan\n\n• step one with code\n• two\n\n```sh\ngo test ./...\n```\ndone *"},
 		{"text ** and ``` mid\n   ```\nraw **x**\n```\n", "text ** and ``` mid\n   ```\nraw **x**\n```\n"},
-		{"| a | **b** |\n|---|:-:|\n| 1 | `2` |\ntail\n| x |", "a │ b\n──┼──\n1 │ 2\ntail\n| x |\n"},
-		{"**日本** 🙂 `é`\n| 日本 | ✅ |\n|---|---|\n| x | y |\n", "日本 🙂 é\n日本 │ ✅\n─────┼───\nx    │ y\n"},
+		{"| a | **b** |\n|---|:-:|\n| 1 | `2` |\ntail\n| x |", "┌───┬───┐\n│ a │ b │\n├───┼───┤\n│ 1 │ 2 │\n└───┴───┘\ntail\n| x |"},
+		{"**日本** 🙂 `é`\n| 日本 | ✅ |\n|---|---|\n| x | y |\n", "日本 🙂 é\n┌──────┬────┐\n│ 日本 │ ✅ │\n├──────┼────┤\n│ x    │ y  │\n└──────┴────┘\n"},
 	}
 	for _, c := range cases {
 		whole := render(c.in, 0)
@@ -76,14 +76,82 @@ func TestMarkdownTable(t *testing.T) {
 		name, in, want string
 		width          int
 	}{
-		{"aligned", "Before\n| Name | Qty |\n|:-----|----:|\n| **apple** | 3 |\n| 日本 | 12 |\n\nAfter\n", "Before\nName  │ Qty\n──────┼────\napple │   3\n日本  │  12\n\nAfter\n", 0},
-		{"short row padded", "| a | b |\n|---|---|\n| 1 |\n", "a │ b\n──┼──\n1 │\n", 0},
-		{"short separator", "| a | b |\n|:-:|\n| 1 | 2 |\n", "a │ b\n──┼──\n1 │ 2\n", 0},
-		{"exact width", "| ab | cd |\n|---|---|\n", "ab │ cd\n───┼───\n", 7},
+		{"aligned", "Before\n| Name | Qty |\n|:-----|----:|\n| **apple** | 3 |\n| 日本 | 12 |\n\nAfter\n", "Before\n┌───────┬─────┐\n│ Name  │ Qty │\n├───────┼─────┤\n│ apple │   3 │\n│ 日本  │  12 │\n└───────┴─────┘\n\nAfter\n", 0},
+		{"short row padded", "| a | b |\n|---|---|\n| 1 |\n", "┌───┬───┐\n│ a │ b │\n├───┼───┤\n│ 1 │   │\n└───┴───┘\n", 0},
+		{"exact width", "| ab | cd |\n|---|---|\n", "┌────┬────┐\n│ ab │ cd │\n└────┴────┘\n", 11},
 	}
 	for _, c := range cases {
 		if got := stripANSI(render(c.in, c.width)); got != c.want {
 			t.Errorf("%s: got\n%s\nwant\n%s", c.name, got, c.want)
+		}
+	}
+}
+
+func TestMarkdownTableWrap(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+		width          int
+	}{
+		{"mixed pipes", "a | b |\n| :---: | ---:\nx | 2\nlast\n", "┌───┬───┐\n│ a │ b │\n├───┼───┤\n│ x │ 2 │\n└───┴───┘\nlast\n", 9},
+		{"center across lines", "abcde | v\n:---: | ---:\nx | z\n", "┌─────┬───┐\n│ abc │ v │\n│ de  │   │\n├─────┼───┤\n│  x  │ z │\n└─────┴───┘\n", 11},
+		{"wide glyphs", "項 | A\n--- | ---:\n⚠️日本語 | 42\n", "┌─────┬────┐\n│ 項  │  A │\n├─────┼────┤\n│ ⚠️  │ 42 │\n│ 日  │    │\n│ 本  │    │\n│ 語  │    │\n└─────┴────┘\n", 12},
+		{"word wrap", "a | b\n--- | ---\nalpha beta | x\n", "┌────────┬───┐\n│ a      │ b │\n├────────┼───┤\n│ alpha  │ x │\n│ beta   │   │\n└────────┴───┘\n", 14},
+		{"vertical", "項目 | 數量\n--- | ---:\n日本 | 12\n東京 | 34", "項目:\n日本\n數量:\n12\n\n項目:\n東京\n數量:\n34\n", 6},
+		{"one column", "| a |\n---\n| 1 |\n", "┌───┐\n│ a │\n├───┤\n│ 1 │\n└───┘\n", 5},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			whole := render(c.in, c.width)
+			if got := stripANSI(whole); got != c.want {
+				t.Fatalf("got:\n%s\nwant:\n%s", got, c.want)
+			}
+			for size := 1; size <= 4; size++ {
+				var b strings.Builder
+				m := markdown{width: c.width}
+				for i := 0; i < len(c.in); i += size {
+					b.WriteString(m.feed(c.in[i:min(i+size, len(c.in))]))
+				}
+				b.WriteString(m.flush())
+				if b.String() != whole {
+					t.Errorf("chunks of %d: got %q, want %q", size, b.String(), whole)
+				}
+			}
+		})
+	}
+}
+
+func TestMarkdownTableWrapStyles(t *testing.T) {
+	red := "\x1b[31m"
+	in := "a | b\n--- | ---\n**日本** | " + red + "xy" + Reset + "z\n`abcd` | ok\n"
+	m := markdown{width: 11, base: Dim + Italic}
+	got := m.feed(in) + m.flush()
+	for _, want := range []string{Bold + "日", Bold + "本", Cyan + "ab", Cyan + "cd", red + "xy"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing styled fragment %q in %q", want, got)
+		}
+	}
+	for _, line := range strings.Split(got, "\n") {
+		if width := VisibleLen(line); width > 0 && !strings.Contains(line, Dim+Italic) {
+			t.Errorf("line lost its reasoning style: %q", line)
+		}
+		if width := VisibleLen(line); width > 11 {
+			t.Errorf("line width %d > 11: %q", width, line)
+		}
+	}
+}
+
+func TestWrapCellPreservesContent(t *testing.T) {
+	red := "\x1b[31m"
+	in := "a  " + red + "⚠" + Reset + "️ " + red + "日本語" + Reset + " e\u0301"
+	for width := 2; width <= 10; width++ {
+		lines := wrapCell(in, width)
+		if got := stripANSI(strings.Join(lines, "")); got != stripANSI(in) {
+			t.Errorf("width %d: lost content in %q", width, lines)
+		}
+		for _, line := range lines {
+			if VisibleLen(line) > width {
+				t.Errorf("width %d: line too wide: %q", width, line)
+			}
 		}
 	}
 }
@@ -94,12 +162,20 @@ func TestMarkdownTableFallbacks(t *testing.T) {
 		width    int
 	}{
 		{"no separator", "| a | b |\n| c | d |\n", 0},
-		{"too wide", "| a | b |\n|---|---|\n| long cell | x |\n", 8},
+		{"short separator", "| a | b |\n|:-:|\n| 1 | 2 |\n", 0},
+		{"long separator", "a | b\n--- | --- | ---\n1 | 2\n", 0},
+		{"ordinary pipes", "condition a | b\nnot a separator | at all\n", 0},
+		{"escaped pipe", "a \\| b\n---\n", 0},
+		{"fenced code", "~~~\na | b\n--- | ---\nx | y\n~~~\n", 0},
+		{"backtick code", "```\na | b\n--- | ---\nx | y\n```\n", 0},
+		{"indented code", "    a | b\n    --- | ---\n    x | y\n", 0},
 		{"extra cells", "| a | b |\n|---|---|\n| 1 | 2 | 3 |\n", 0},
-		{"pipe text", "|x\n", 0},
+		{"pipe text", "| **x** |\n", 0},
+		{"thematic break", "regular text\n---\nnext paragraph\n", 0},
+		{"bad separator", "a | b\n--- | no\n1 | 2\n", 0},
 	}
 	for _, c := range cases {
-		if got := render(c.in, c.width); got != c.in {
+		if got := stripANSI(render(c.in, c.width)); got != c.in {
 			t.Errorf("%s: got %q want raw %q", c.name, got, c.in)
 		}
 	}
@@ -163,22 +239,36 @@ func testPrinter(t *testing.T, tty bool) (*Printer, func() string) {
 
 func TestPrinterRawWithoutTTY(t *testing.T) {
 	p, out := testPrinter(t, false)
-	p.Text("# **a** `b`\n| x |\n")
+	in := "# **a** `b`\na | b\n--- | ---\n1 | 2\n"
+	p.Text(in)
 	p.EndBlock()
-	if got := out(); got != "# **a** `b`\n| x |\n" {
+	if got := out(); got != in {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestPrinterFlushesBeforeToolLine(t *testing.T) {
 	p, out := testPrinter(t, true)
-	p.Text("hi\n| a |\n|---|\n| 1 |")
+	p.Text("hi\na | b")
+	p.Text("\n--- | ---\n1 | 2")
 	p.ToolStart("t1", "bash")
 	p.ToolDone("t1", true, "bash done")
 	got := stripANSI(out())
 	table, tool := strings.Index(got, "─"), strings.Index(got, "bash done")
 	if table < 0 || tool < 0 || table > tool {
 		t.Errorf("table must print before tool line: %q", got)
+	}
+}
+
+func TestPrinterInfoFlushesHeldTable(t *testing.T) {
+	p, out := testPrinter(t, true)
+	p.Text("a | b\n--- | ---\n1 | 2")
+	p.Info("queued")
+	p.Text("next\n")
+	p.EndBlock()
+	want := "┌───┬───┐\n│ a │ b │\n├───┼───┤\n│ 1 │ 2 │\n└───┴───┘\nqueued\nnext\n"
+	if got := stripANSI(out()); got != want {
+		t.Errorf("got %q want %q", got, want)
 	}
 }
 

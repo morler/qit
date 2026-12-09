@@ -1,13 +1,14 @@
 ---
 id: 51
 title: 增强 qit 内置 Markdown 渲染器，改善终端表格显示
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
     - ui
 created: "2026-12-09"
 updated: "2026-12-09"
+closed: "2026-12-09"
 ---
 
 ## 背景

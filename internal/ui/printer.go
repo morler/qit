@@ -321,6 +321,7 @@ func (p *Printer) endReasoning() {
 	if p.inReasoning {
 		p.inReasoning = false
 		if p.TTY {
+			p.rmd.width = p.width()
 			p.write(p.rmd.flush())
 			p.clearFooter()
 			_, _ = p.out.WriteString(Reset)
@@ -382,8 +383,9 @@ func (p *Printer) Text(s string) {
 }
 
 func (p *Printer) breakLine() {
-	if !p.atLineStart && p.TTY {
-		p.write(p.md.feed("\n"))
+	if p.TTY {
+		p.md.width = p.width()
+		p.write(p.md.flushLine())
 	}
 	if !p.atLineStart {
 		p.write("\n")
@@ -392,6 +394,7 @@ func (p *Printer) breakLine() {
 
 func (p *Printer) flushMarkdown() {
 	if p.TTY {
+		p.md.width = p.width()
 		p.write(p.md.flush())
 	}
 }
