@@ -63,13 +63,13 @@ func TestCellFailureSavesSubagentAnswers(t *testing.T) {
 		}
 		return "report for " + task.Prompt, nil
 	}
-	code := `const q = subagent("quick"); const f = q.then(() => subagent("fail")).catch(e => { console.log("failing"); throw e }); await Promise.all([q, subagent("slow"), f])`
+	code := `const q = subagent("quick"); const f = q.then(() => subagent("fail")).then(r => { if (r.status === "failed") { console.log("failing"); throw new Error(r.error) } }); await Promise.all([q, subagent("slow"), f])`
 	res := k.cellProgress(k.ctx, code, 0, func(text string) {
 		if text == "failing" {
 			failOnce.Do(func() { close(failed) })
 		}
 	})
-	for _, part := range []string{"ToolError: subagent failed: api error 402", "Note: the code failed while 1 call was still running; it was waited for."} {
+	for _, part := range []string{"Error: subagent execution failed", "Note: the code failed while 1 call was still running; it was waited for."} {
 		if !res.IsError || !strings.Contains(res.Text, part) {
 			t.Errorf("failed cell: %q lacks %q", res.Text, part)
 		}
@@ -91,10 +91,10 @@ func TestCellFailureSavesSubagentAnswers(t *testing.T) {
 		t.Errorf("timeout: %q", res.Text)
 	}
 	k.env.SpillDir = t.TempDir()
-	if res = k.cell(`const r = await Promise.allSettled([subagent("quick"), subagent("fail")]); r.map(x => x.status).join(" ")`); res.IsError || !strings.HasPrefix(res.Text, "fulfilled rejected\n") {
+	if res = k.cell(`const r = await Promise.allSettled([subagent("quick"), subagent("fail")]); r.map(x => x.value.status).join(" ")`); res.IsError || !strings.HasPrefix(res.Text, "completed failed\n") {
 		t.Errorf("allSettled: %+v", res)
 	}
-	k.want(`(await Promise.all([subagent("a"), subagent("b")])).join(", ")`, "report for a, report for b")
+	k.want(`(await Promise.all([subagent("a"), subagent("b")])).map(r => r.report).join(", ")`, "report for a, report for b")
 	if files, _ := os.ReadDir(k.env.SpillDir); len(files) != 0 {
 		t.Errorf("a successful cell saved %d answers", len(files))
 	}

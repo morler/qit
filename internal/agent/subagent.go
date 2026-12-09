@@ -1,24 +1,20 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/paul-nameless/qit/internal/config"
 	"github.com/paul-nameless/qit/internal/llm"
 	"github.com/paul-nameless/qit/internal/proc"
 	"github.com/paul-nameless/qit/internal/session"
-	"github.com/paul-nameless/qit/internal/strutil"
 	"github.com/paul-nameless/qit/internal/tools"
 )
 
@@ -26,9 +22,7 @@ const (
 	subagentGrace    = 5 * time.Second
 	ParentSessionEnv = "QI_PARENT_SESSION"
 	SubagentEnv      = "QI_SUBAGENT"
-	fatalPrefix      = "qit: "
-	maxCause         = 500
-	maxFatalBytes    = 4 << 10
+	SubagentRefsEnv  = "QI_SUBAGENT_REFS"
 )
 
 type SubagentRunner struct {
@@ -109,8 +103,7 @@ func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, pr
 		return "", err
 	}
 	stdout, out := io.Pipe()
-	stderr := &lineTail{}
-	cmd.Stdout, cmd.Stderr = out, stderr
+	cmd.Stdout = out
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
@@ -122,20 +115,18 @@ func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, pr
 	switch {
 	case parent.Err() != nil:
 		return "", parent.Err()
-	case ctx.Err() != nil && task.Timeout == 0 && task.Kind == "" && res.final && res.answer != "":
-		return res.answer + "\n(the subagent hit its time limit after this answer and was stopped)", nil
 	case ctx.Err() != nil:
 		retry := min(2*limit, tools.SubagentTimeout)
 		if task.Timeout == 0 && task.Kind != "" && retry > limit {
 			return "", fmt.Errorf("%s task timed out after %s; narrow the task or retry once with timeout: %d (seconds): %w", task.Kind, limit, retry/time.Second, ctx.Err())
 		}
 		return "", fmt.Errorf("timed out after %s: %w", limit, ctx.Err())
-	case waitErr != nil && !errors.Is(waitErr, exec.ErrWaitDelay):
-		return "", childError(waitErr, stderr.cause())
+	case waitErr != nil:
+		return "", waitErr
 	case res.err != nil:
 		return "", fmt.Errorf("read subagent output: %w", res.err)
-	case res.answer == "":
-		return "(the subagent returned no answer)", nil
+	case !res.final || res.answer == "":
+		return "", tools.ErrSubagentNoReport
 	}
 	return res.answer, nil
 }
@@ -160,7 +151,7 @@ func (r *SubagentRunner) command(ctx context.Context, task tools.SubagentTask) (
 	}
 	cmd := exec.CommandContext(ctx, exe, append(slices.Clone(r.ExeArgs), r.Args(task)...)...)
 	cmd.Dir = r.Cwd
-	cmd.Env = env
+	cmd.Env = append(env, SubagentRefsEnv+"="+task.RefsNote)
 	proc.Setup(cmd, proc.Session, r.grace())
 	return cmd, nil
 }
@@ -237,66 +228,4 @@ func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string)) entrie
 		_, _ = io.Copy(io.Discard, rd)
 	}
 	return entriesResult{answer, final, err}
-}
-
-func childError(waitErr error, cause string) error {
-	if cause == "" {
-		return waitErr
-	}
-	return fmt.Errorf("%w: %s", waitErr, cause)
-}
-
-type lineTail struct {
-	mu      sync.Mutex
-	last    string
-	fatal   []string
-	size    int
-	partial []byte
-}
-
-func (t *lineTail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.partial = append(t.partial, p...)
-	for {
-		i := bytes.IndexByte(t.partial, '\n')
-		if i < 0 {
-			break
-		}
-		t.add(string(t.partial[:i]))
-		t.partial = t.partial[i+1:]
-	}
-	if len(t.partial) > 64<<10 {
-		t.partial = t.partial[len(t.partial)-64<<10:]
-	}
-	return len(p), nil
-}
-
-func (t *lineTail) add(line string) {
-	if line = strings.TrimSpace(line); line == "" {
-		return
-	}
-	t.last = line
-	switch {
-	case strings.HasPrefix(line, fatalPrefix):
-		t.fatal, t.size = []string{line}, len(line)
-	case t.fatal != nil && t.size < maxFatalBytes:
-		t.fatal = append(t.fatal, line)
-		t.size += len(line) + 1
-	}
-}
-
-func (t *lineTail) cause() string {
-	t.mu.Lock()
-	end := &lineTail{last: t.last, fatal: slices.Clone(t.fatal), size: t.size}
-	end.add(string(t.partial))
-	t.mu.Unlock()
-	text := end.last
-	if end.fatal != nil {
-		text = strings.Join(strings.Fields(strings.Join(end.fatal, " ")), " ")
-	}
-	if cut := strutil.CutStart(text, maxCause); cut != text {
-		return cut + "…"
-	}
-	return text
 }

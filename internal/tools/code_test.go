@@ -27,5 +27,5 @@ func TestCellRequiredArgs(t *testing.T) {
 		t.Errorf("out.txt changed: %q", data)
 	}
 	k.want(`await write("empty.txt", ""); JSON.stringify(await read("empty.txt"))`, `""`)
-	k.want(`await subagent("quick")`, "ok")
+	k.want(`(await subagent("quick")).report`, "ok")
 }

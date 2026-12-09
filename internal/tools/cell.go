@@ -330,7 +330,7 @@ func (c *cell) runTool(id int, t *Function, input json.RawMessage) outcome {
 		c.env.Activity(ActivityTool, OneLine(label, 80))
 	}
 	start := time.Now()
-	o.res, o.extra = callFunction(c.ctx, c.env, t, call, c.ui)
+	o.res, o.extra = callFunction(withCall(c.ctx, innerID, c.ui), c.env, t, call, c.ui)
 	c.ui.ToolDone(innerID, !o.res.IsError, DoneLine(label, o.res.Summary))
 	o.record = llm.InnerCall{Tool: t.Name, Label: label, OK: !o.res.IsError, Summary: o.res.Summary, Ms: time.Since(start).Milliseconds(), Input: recordInput(input)}
 	return o
@@ -480,7 +480,11 @@ func (c *cell) record(o outcome, p *pendingCall) {
 
 func (c *cell) keepAnswer(o outcome) {
 	if o.record.Tool == "subagent" && !o.res.IsError {
-		c.answers = append(c.answers, answer{mark: len(c.marks) - 1, text: o.res.Text})
+		text := o.res.Text
+		if report, err := decode[subagentReport](o.res.Value); err == nil && report.Status == "completed" && report.Report != "" {
+			text = report.Report
+		}
+		c.answers = append(c.answers, answer{mark: len(c.marks) - 1, text: text})
 	}
 }
 

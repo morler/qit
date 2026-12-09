@@ -15,12 +15,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/paul-nameless/qit/internal/config"
 	"github.com/paul-nameless/qit/internal/llm"
 	"github.com/paul-nameless/qit/internal/session"
-	"github.com/paul-nameless/qit/internal/strutil"
 	"github.com/paul-nameless/qit/internal/tools"
 	"golang.org/x/sys/unix"
 )
@@ -52,7 +50,7 @@ func TestSubagentQuotaResumesAfterCompaction(t *testing.T) {
 		return "ok", nil
 	}})
 	call := func() llm.Block {
-		return tool.Execute(context.Background(), a.env, runCall("new", `return await subagent("x")`).ToolUses(), nopDisplay{})[0]
+		return tool.Execute(context.Background(), a.env, runCall("new", `return (await subagent("x")).report`).ToolUses(), nopDisplay{})[0]
 	}
 	a.Load(s, ld)
 	if b := call(); b.IsError || !strings.HasSuffix(b.Text, "ok") {
@@ -154,29 +152,26 @@ func TestSubagentWorkflowProgress(t *testing.T) {
 	}
 }
 
-func TestSubagentFailureReportsFatalError(t *testing.T) {
+func TestStructuredSubagentRequiresFinalReport(t *testing.T) {
 	t.Parallel()
-	long := "qit: api error 402: " + strings.Repeat("ж", 400)
-	cases := []struct{ stderr, want string }{
-		{"qit: config: bad key\n", "exit status 1: qit: config: bad key"},
-		{"**Reasoning**\nqit: no stdin within 5s, running without it\nthinking\n✓ read a.go\n5 req · done\nqit: api error 402: budget\nlate  words", "exit status 1: qit: api error 402: budget late words"},
-		{"thinking\nqit: api error 429: {\n  \"error\": {\n    \"message\": \"slow down\"\n  }\n}\n", `exit status 1: qit: api error 429: { "error": { "message": "slow down" } }`},
-		{"thinking\nlast words\n\n", "exit status 1: last words"},
-		{"", "exit status 1"},
-		{long + "\n", "exit status 1: " + strutil.CutStart(long, maxCause) + "…"},
-	}
-	child := fakeChild(t, "", "", 1)
+	progress := func(string) {}
+	interim := runCall("interim", "work()")
+	interim.Blocks = append(interim.Blocks, llm.Block{Type: llm.BlockText, Text: "not a report"})
+	output := entryLines(t, session.Entry{Type: session.TypeMessage, Message: &interim})
+	child := fakeChild(t, output, "", 0)
 	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{child}}
-	for _, c := range cases {
-		setChild(t, child, "", c.stderr, 1)
-		_, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {})
-		if err == nil || err.Error() != c.want || !utf8.ValidString(err.Error()) {
-			t.Errorf("stderr %q:\ngot  %v\nwant %s", c.stderr, err, c.want)
-		}
+	task := tools.SubagentTask{Prompt: "x", Model: "m"}
+	if answer, err := r.Run(context.Background(), task, progress); answer != "" || !errors.Is(err, tools.ErrSubagentNoReport) {
+		t.Errorf("structured child without final report: %q %v", answer, err)
 	}
-	setChild(t, child, entryLines(t, session.Entry{Type: "meta"}), "", 0)
-	if answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {}); err != nil || answer != "(the subagent returned no answer)" {
-		t.Errorf("no answer: %q %v", answer, err)
+	setChild(t, child, entryLines(t, session.Entry{Type: session.TypeMeta}), "", 0)
+	if answer, err := r.Run(context.Background(), task, progress); answer != "" || !errors.Is(err, tools.ErrSubagentNoReport) {
+		t.Errorf("empty child report: %q %v", answer, err)
+	}
+	final := llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "report before failing"}}}
+	setChild(t, child, entryLines(t, session.Entry{Type: session.TypeMessage, Message: &final}), "qit: private child stderr", 1)
+	if answer, err := r.Run(context.Background(), task, progress); answer != "" || err == nil || strings.Contains(err.Error(), "private child stderr") {
+		t.Errorf("failed structured child included report or stderr: %q %v", answer, err)
 	}
 }
 
@@ -210,51 +205,6 @@ func TestSubagentCancelWithGrandchildHoldingStdout(t *testing.T) {
 	}
 }
 
-func TestSubagentTimeoutKeepsFinalAnswer(t *testing.T) {
-	t.Parallel()
-	call := llm.Block{Type: llm.BlockToolUse, ID: "c1", Name: "bash", Input: json.RawMessage(`{"command":"ls"}`)}
-	for _, c := range []struct {
-		name string
-		last llm.Message
-		want string
-	}{
-		{"final", llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "Server checked."}}}, "Server checked.\n(the subagent hit its time limit after this answer"},
-		{"mid-turn", llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "Looking."}, call}}, ""},
-		{"working again", llm.Message{Role: llm.RoleUser, Blocks: []llm.Block{{Type: llm.BlockText, Text: "<background-job id=\"1\">"}}}, ""},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			script := filepath.Join(dir, "qit")
-			answered := llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "Server checked."}}}
-			if err := os.WriteFile(script+".out", []byte(entryLines(t, session.Entry{Type: "message", Message: &answered}, session.Entry{Type: "message", Message: &c.last})), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(script, []byte("cat \"$0.out\"\nexec sleep 30\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: dir, Exe: "/bin/sh", ExeArgs: []string{script}, Grace: 100 * time.Millisecond, Timeout: time.Second}
-			answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {})
-			if c.name == "final" {
-				ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-				defer cancel()
-				if _, perr := r.Run(ctx, tools.SubagentTask{Prompt: "x", Model: "m", Kind: tools.SubagentReview}, func(string) {}); perr != context.DeadlineExceeded {
-					t.Errorf("a cancelled parent got an answer: %v", perr)
-				}
-			}
-			if c.want == "" {
-				if !errors.Is(err, context.DeadlineExceeded) {
-					t.Fatalf("answer %q err %v", answer, err)
-				}
-				return
-			}
-			if err != nil || !strings.HasPrefix(answer, c.want) {
-				t.Fatalf("answer %q err %v", answer, err)
-			}
-		})
-	}
-}
-
 func TestSubagentDefaultTimeouts(t *testing.T) {
 	t.Parallel()
 	r := &SubagentRunner{}
@@ -285,6 +235,7 @@ func TestSubagentTimeoutDoesNotCancelSibling(t *testing.T) {
 	}{
 		{"explicit", tools.SubagentTask{Prompt: "slow", Kind: tools.SubagentExplore, Timeout: time.Second}, "timed out after 1s: context deadline exceeded"},
 		{"kind", tools.SubagentTask{Prompt: "slow", Kind: tools.SubagentExplore}, "explore task timed out after 1s; narrow the task or retry once with timeout: 2 (seconds): context deadline exceeded"},
+		{"default", tools.SubagentTask{Prompt: "slow"}, "timed out after 1s: context deadline exceeded"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

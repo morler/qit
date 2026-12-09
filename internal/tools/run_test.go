@@ -855,7 +855,7 @@ func TestCellSubagents(t *testing.T) {
 		}
 		return "answer to " + task.Prompt, nil
 	}
-	res := k.cellCtx(context.Background(), `await subagent("slow")`, 1)
+	res := k.cellCtx(context.Background(), `(await subagent("slow")).report`, 1)
 	if res.IsError || res.Text != "answer to slow" {
 		t.Errorf("the timeout did not pause for a subagent: %+v", res)
 	}
@@ -883,11 +883,11 @@ func TestSubagentSessionQuota(t *testing.T) {
 		return "ok", nil
 	}
 	k.want(`for (let i = 0; i < 17; i++) await subagent("q" + i); return "ok"`, "ok")
-	k.wantErr(`await subagent("fail")`, "subagent failed: child failed")
+	k.want(`(await subagent("fail")).status`, "failed")
 	k.env.NewTurn()
 	res := k.cell(`
 		let calls = [];
-		for (let i = 0; i < 5; i++) calls.push(subagent("parallel" + i).catch(e => e.message));
+		for (let i = 0; i < 5; i++) calls.push(subagent("parallel" + i).then(r => r.report, e => e.message));
 		const results = await Promise.all(calls);
 		return results.sort().join(";");`)
 	denied := "subagent session quota exhausted (limit 20)"
@@ -906,9 +906,9 @@ func TestSubagentTimeoutOption(t *testing.T) {
 	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
 		return task.Timeout.String(), nil
 	}
-	k.want(`return await subagent("x")`, "0s")
-	k.want(`return await subagent("x", {timeout: 1})`, "1s")
-	k.want(`return await subagent({prompt: "x", timeout: 1800})`, "30m0s")
+	k.want(`return (await subagent("x")).report`, "0s")
+	k.want(`return (await subagent("x", {timeout: 1})).report`, "1s")
+	k.want(`return (await subagent({prompt: "x", timeout: 1800})).report`, "30m0s")
 	for _, value := range []string{"0", "-1", "1801", "1.5", "1e100", `"1"`, "true", "null", "[]"} {
 		k.wantErr(`return await subagent("x", {timeout: `+value+`})`, "timeout must be an integer from 1 to 1800 seconds")
 	}
@@ -920,10 +920,10 @@ func TestSubagentKindOption(t *testing.T) {
 	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
 		return fmt.Sprintf("%s/%t/%s", task.Kind, task.Inspect, task.Timeout), nil
 	}
-	k.want(`return await subagent("x", {inspect: true})`, "/true/0s")
-	k.want(`return await subagent("x", {kind: "explore"})`, "explore/false/0s")
-	k.want(`return await subagent("x", {kind: "review", inspect: true})`, "review/true/0s")
-	k.want(`return await subagent({prompt: "x", kind: "implement", timeout: 1800})`, "implement/false/30m0s")
+	k.want(`return (await subagent("x", {inspect: true})).report`, "/true/0s")
+	k.want(`return (await subagent("x", {kind: "explore"})).report`, "explore/false/0s")
+	k.want(`return (await subagent("x", {kind: "review", inspect: true})).report`, "review/true/0s")
+	k.want(`return (await subagent({prompt: "x", kind: "implement", timeout: 1800})).report`, "implement/false/30m0s")
 	k.wantErr(`return await subagent("x", {kind: "unknown"})`, `unknown kind "unknown": use one of explore, review, implement`)
 	k.wantErr(`return await subagent("x", {kind: 1})`, "bad arguments")
 }
@@ -937,7 +937,7 @@ func TestSubagentRejectsUnknownEffort(t *testing.T) {
 	if res := k.cell(`try { await subagent("x", {effort: "lots"}) } catch (e) { return e.message }`); !strings.HasPrefix(res.Text, "unknown effort \"lots\": use one of "+strings.Join(config.Efforts, ", ")+"\n") {
 		t.Errorf("got %q", res.Text)
 	}
-	k.want(`return await subagent("x", {effort: "max"})`, "ran max")
+	k.want(`return (await subagent("x", {effort: "max"})).report`, "ran max")
 }
 
 func TestSubagentSelfChoice(t *testing.T) {
@@ -948,17 +948,17 @@ func TestSubagentSelfChoice(t *testing.T) {
 	}
 	k := newCellKit(t, sub)
 	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
-		return fmt.Sprintf("%+v", task), nil
+		return task.Prompt + "/" + task.Model + "/" + task.Profile + "/" + task.Effort, nil
 	}
-	k.want(`return await subagent("x", {effort: "low"})`, "{Prompt:x Profile: Model:main Effort:low Inspect:false Kind: Timeout:0s}")
-	k.want(`return await subagent("x", {profile: "current"})`, "{Prompt:x Profile: Model:main Effort: Inspect:false Kind: Timeout:0s}")
+	k.want(`return (await subagent("x", {effort: "low"})).report`, "x/main//low")
+	k.want(`return (await subagent("x", {profile: "current"})).report`, "x/main//")
 }
 
 func TestSubagentProfileMenu(t *testing.T) {
 	t.Parallel()
 	menu := []config.SubagentChoice{{Name: "fast", Model: "m-fast", UseFor: "search"}, {Name: "deep", Model: "m-deep", Effort: "high"}}
 	sub := Subagent(menu)
-	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect, kind, timeout})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
+	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect, kind, timeout, refs})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
 		t.Errorf("doc:\n%s", sub.Code.Doc)
 	}
 	k := newCellKit(t, sub)
@@ -969,7 +969,7 @@ func TestSubagentProfileMenu(t *testing.T) {
 		t.Errorf("got %q", res.Text)
 	}
 	k.want(`try { await subagent("x", {model: "deep"}) } catch (e) { return e.message.includes("unknown option model") }`, "true")
-	k.want(`return await subagent("x", {profile: "deep"})`, "ran deep")
+	k.want(`return (await subagent("x", {profile: "deep"})).report`, "ran deep")
 }
 
 func TestSubagentLabelDefaults(t *testing.T) {

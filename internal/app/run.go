@@ -134,6 +134,9 @@ func run(o options) error {
 		}
 		if isSub {
 			skills = nil
+			if parent.refsNote != "" {
+				prompt += "\n\n" + parent.refsNote
+			}
 		}
 		return runHeadless(a, display, hooks, skills, prompt, scan, input, o.json)
 	}
@@ -225,22 +228,26 @@ func openSession(a *agent.Agent, o options, cfg config.Config, cwd, resume strin
 }
 
 type parentEnv struct {
-	sub     bool
-	session string
-	mcp     map[string]config.MCPServer
-	hasMCP  bool
-	access  config.Access
+	sub      bool
+	session  string
+	refsNote string
+	mcp      map[string]config.MCPServer
+	hasMCP   bool
+	access   config.Access
 }
 
 func readParentEnv() (parentEnv, error) {
 	p := parentEnv{sub: os.Getenv(agent.SubagentEnv) != "", session: os.Getenv(agent.ParentSessionEnv)}
 	_ = os.Unsetenv(agent.SubagentEnv)
 	_ = os.Unsetenv(agent.ParentSessionEnv)
+	refsNote := os.Getenv(agent.SubagentRefsEnv)
+	_ = os.Unsetenv(agent.SubagentRefsEnv)
 	if !p.sub {
 		_ = os.Unsetenv(config.MCPEnv)
 		_ = os.Unsetenv(config.AccessEnv)
 		return p, nil
 	}
+	p.refsNote = refsNote
 	var err error
 	if p.mcp, p.hasMCP, err = config.MCPFromEnv(); err != nil {
 		_ = os.Unsetenv(config.AccessEnv)

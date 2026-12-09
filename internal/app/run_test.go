@@ -691,7 +691,7 @@ func TestSubagentEnvNeedsAccessAndIsCleared(t *testing.T) {
 	t.Setenv("QI_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "config.json")
 	os.WriteFile(path, []byte(`{"api_key": "k", "model": "m"}`), 0o600)
-	vars := []string{agent.SubagentEnv, agent.ParentSessionEnv, config.MCPEnv, config.AccessEnv}
+	vars := []string{agent.SubagentEnv, agent.ParentSessionEnv, config.MCPEnv, config.AccessEnv, agent.SubagentRefsEnv}
 	cleared := func(when string) {
 		t.Helper()
 		for _, key := range vars {
@@ -703,6 +703,7 @@ func TestSubagentEnvNeedsAccessAndIsCleared(t *testing.T) {
 	for _, access := range []string{"", "null", "{}", "[]", `{"project_writable": [], "read_only_allow": []}`} {
 		t.Setenv(agent.SubagentEnv, "1")
 		t.Setenv(config.AccessEnv, access)
+		t.Setenv(agent.SubagentRefsEnv, "refs marker")
 		if _, _, err := resolveConfig(options{configPath: path}); err == nil || !strings.Contains(err.Error(), config.AccessEnv+" from the parent agent") {
 			t.Errorf("QI_ACCESS=%q: %v", access, err)
 		}

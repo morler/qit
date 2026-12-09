@@ -90,13 +90,14 @@ type ToolOutput struct {
 }
 
 type SubagentTask struct {
-	Prompt  string
-	Profile string
-	Model   string
-	Effort  string
-	Inspect bool
-	Kind    SubagentKind
-	Timeout time.Duration
+	Prompt   string
+	Profile  string
+	Model    string
+	Effort   string
+	Inspect  bool
+	Kind     SubagentKind
+	Timeout  time.Duration
+	RefsNote string
 }
 
 type SubagentFunc func(ctx context.Context, task SubagentTask, progress func(string)) (string, error)
