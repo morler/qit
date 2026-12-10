@@ -96,6 +96,8 @@ type Config struct {
 	globalMCP        map[string]MCPServer
 	source           string
 	subagents        []SubagentChoice
+
+	SubagentConcurrency int `json:"subagent_concurrency"`
 }
 
 func Dir() string {
@@ -215,7 +217,7 @@ func Resolve(o Options) (Config, error) {
 	if err := c.checkSubagentProfiles(); err != nil {
 		return c, fmt.Errorf("%s: %w", c.source, err)
 	}
-	self := SubagentChoice{Name: SelfChoice, Model: c.Model, Effort: profileEffort, UseFor: c.UseFor, Self: true}
+	self := SubagentChoice{Name: SelfChoice, Model: c.Model, Effort: profileEffort, UseFor: c.UseFor, Self: true, Concurrency: c.SubagentConcurrency}
 	subagents, err := base.subagentChoices(c.SubagentProfiles, self, filepath.Dir(path), o.SystemPromptFile == "")
 	if err != nil {
 		return c, fmt.Errorf("%s: %w", c.source, err)

@@ -314,23 +314,26 @@ func (c *cell) runTool(id int, t *Function, input json.RawMessage) outcome {
 	o := outcome{id: id, label: label}
 	unlock := c.lockPath(t, input)
 	defer unlock()
-	select {
-	case c.sem <- struct{}{}:
-	case <-c.ctx.Done():
-		o.res = errResult("interrupted by user")
-		return o
-	}
-	defer func() { <-c.sem }()
-	if t.Name == "subagent" && !c.env.admitSubagent() {
-		o.res = errResult("subagent session quota exhausted (limit %d)", maxSessionSubagents)
-		return o
+	ctx := withCall(c.ctx, innerID, c.ui)
+	if t.Name == "subagent" {
+		if !c.env.admitSubagent() {
+			o.res = errResult("subagent session quota exhausted (limit %d)", maxSessionSubagents)
+			return o
+		}
+		ctx = context.WithValue(ctx, subagentSlotsKey, c.sem)
+	} else {
+		if err := takeSlot(ctx, c.sem); err != nil {
+			o.res = errResult("interrupted by user")
+			return o
+		}
+		defer func() { <-c.sem }()
 	}
 	c.ui.ToolStart(innerID, label)
 	if c.env.Activity != nil && t.Name != "workflow" {
 		c.env.Activity(ActivityTool, OneLine(label, 80))
 	}
 	start := time.Now()
-	o.res, o.extra = callFunction(withCall(c.ctx, innerID, c.ui), c.env, t, call, c.ui)
+	o.res, o.extra = callFunction(ctx, c.env, t, call, c.ui)
 	c.ui.ToolDone(innerID, !o.res.IsError, DoneLine(label, o.res.Summary))
 	o.record = llm.InnerCall{Tool: t.Name, Label: label, OK: !o.res.IsError, Summary: o.res.Summary, Ms: time.Since(start).Milliseconds(), Input: recordInput(input)}
 	return o

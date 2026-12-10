@@ -129,7 +129,7 @@ func TestSubagentChoices(t *testing.T) {
   "default_profile": "main",
   "profiles": {
     "main": {"model": "main-model", "reasoning_effort": "high", "use_for": "general", "subagent_profiles": ["fast", "main", "claude"]},
-    "fast": {"model": "fast-model", "use_for": "search"},
+    "fast": {"model": "fast-model", "use_for": "search", "subagent_concurrency": 1},
     "claude": {"provider": "anth", "reasoning_effort": "max"},
     "solo": {"model": "solo-model"}
   }
@@ -139,7 +139,7 @@ func TestSubagentChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []SubagentChoice{
-		{Name: "fast", Model: "fast-model", Effort: "low", UseFor: "search"},
+		{Name: "fast", Model: "fast-model", Effort: "low", UseFor: "search", Concurrency: 1},
 		{Name: "main", Model: "main-model", Effort: "high", UseFor: "general"},
 		{Name: "claude", Model: "claude-sonnet-5-5", Effort: "max"},
 	}

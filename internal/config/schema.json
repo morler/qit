@@ -125,6 +125,12 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "subagent_concurrency": {
+      "description": "Maximum simultaneous subagents using this profile within one parent session. Queued calls do not consume their execution timeout. Default: 0 (no per-profile limit).",
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
     "use_for": {
       "description": "When to use this profile as a subagent, shown next to its name in the subagent menu of profiles that list it in subagent_profiles.",
       "type": "string"

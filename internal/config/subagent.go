@@ -5,11 +5,12 @@ import "fmt"
 const SelfChoice = "current"
 
 type SubagentChoice struct {
-	Name   string
-	Model  string
-	Effort string
-	UseFor string
-	Self   bool
+	Name        string
+	Model       string
+	Effort      string
+	UseFor      string
+	Self        bool
+	Concurrency int
 }
 
 func (s SubagentChoice) String() string {
@@ -23,7 +24,7 @@ func (c Config) SubagentChoices() []SubagentChoice {
 	if len(c.subagents) > 0 {
 		return c.subagents
 	}
-	return []SubagentChoice{{Name: SelfChoice, Model: c.Model, Effort: c.ReasoningEffort, UseFor: c.UseFor, Self: true}}
+	return []SubagentChoice{{Name: SelfChoice, Model: c.Model, Effort: c.ReasoningEffort, UseFor: c.UseFor, Concurrency: c.SubagentConcurrency, Self: true}}
 }
 
 func (c Config) subagentChoices(names []string, self SubagentChoice, dir string, ownPrompt bool) ([]SubagentChoice, error) {
@@ -54,5 +55,5 @@ func (c Config) subagentChoice(name, dir string, ownPrompt bool) (SubagentChoice
 	if err := c.validate(); err != nil {
 		return SubagentChoice{}, err
 	}
-	return SubagentChoice{Name: name, Model: c.Model, Effort: c.ReasoningEffort, UseFor: c.UseFor}, nil
+	return SubagentChoice{Name: name, Model: c.Model, Effort: c.ReasoningEffort, UseFor: c.UseFor, Concurrency: c.SubagentConcurrency}, nil
 }
