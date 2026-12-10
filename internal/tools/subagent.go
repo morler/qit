@@ -41,7 +41,7 @@ const (
 func (k SubagentKind) DefaultTimeout() time.Duration {
 	switch k {
 	case SubagentExplore:
-		return 90 * time.Second
+		return 3 * time.Minute
 	case SubagentReview:
 		return 5 * time.Minute
 	case SubagentImplement:
@@ -90,7 +90,7 @@ func subagentMenu(choices []config.SubagentChoice) string {
 }
 
 func subagentDoc(choices []config.SubagentChoice) string {
-	return "subagent(prompt, {profile, effort, inspect, kind, timeout, refs}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session. The run timeout pauses while subagents run. kind sets the default timeout: explore (quick exploration) 90s, review 5m, implement 15m; omitted: 30m. Set timeout to 1–" + strconv.Itoa(maxSubagentSeconds) + " whole seconds to override it. Prefer the defaults; if setting timeout explicitly, allow at least 60 seconds. A kind-based timeout suggests a longer limit; decide whether to retry once as a fresh call, and check for leftover changes first if the task may have written files. profile defaults to the first one below, effort to the profile's own. Check status before using report: completed, no_report, timed_out, canceled, or failed. Completed means a final report, not acceptance. No partial reports. Bad arguments, denied calls and quota exhaustion reject. Put known task evidence paths and line ranges in refs: [{path, offset?, limit?}]; omit refs if none are known. Pass only workdir-relative paths suitable for the child model, never file content; the child must read them itself.\n  Profiles:\n" + subagentMenu(choices)
+	return "subagent(prompt, {profile, effort, inspect, kind, timeout, refs}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session. The run timeout pauses while subagents run. kind sets the default timeout: explore (quick exploration) 3m, review 5m, implement 15m; omitted: 30m. Set timeout to 1–" + strconv.Itoa(maxSubagentSeconds) + " whole seconds to override it. Prefer the defaults; if setting timeout explicitly, allow at least 60 seconds. A kind-based timeout suggests a longer limit; decide whether to retry once as a fresh call, and check for leftover changes first if the task may have written files. profile defaults to the first one below, effort to the profile's own. Check status before using report: completed, no_report, timed_out, canceled, or failed. Completed means a final report, not acceptance. No partial reports. Bad arguments, denied calls and quota exhaustion reject. Put known task evidence paths and line ranges in refs: [{path, offset?, limit?}]; omit refs if none are known. Pass only workdir-relative paths suitable for the child model, never file content; the child must read them itself.\n  Profiles:\n" + subagentMenu(choices)
 }
 
 func Subagent(choices []config.SubagentChoice) *Function {

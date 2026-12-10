@@ -214,10 +214,10 @@ func TestSubagentDefaultTimeouts(t *testing.T) {
 	}{
 		{tools.SubagentTask{}, 30 * time.Minute},
 		{tools.SubagentTask{Inspect: true}, 30 * time.Minute},
-		{tools.SubagentTask{Kind: tools.SubagentExplore}, 90 * time.Second},
+		{tools.SubagentTask{Kind: tools.SubagentExplore}, 3 * time.Minute},
 		{tools.SubagentTask{Kind: tools.SubagentReview}, 5 * time.Minute},
 		{tools.SubagentTask{Kind: tools.SubagentImplement}, 15 * time.Minute},
-		{tools.SubagentTask{Kind: tools.SubagentExplore, Timeout: 3 * time.Minute}, 3 * time.Minute},
+		{tools.SubagentTask{Kind: tools.SubagentExplore, Timeout: 4 * time.Minute}, 4 * time.Minute},
 		{tools.SubagentTask{Kind: tools.SubagentExplore, Timeout: time.Second}, time.Second},
 	} {
 		if got := r.timeout(c.task); got != c.want {
