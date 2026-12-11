@@ -148,6 +148,7 @@ type RequestUsage struct {
 const (
 	DeltaText      = "text"
 	DeltaReasoning = "reasoning"
+	DeltaActivity  = "activity"
 )
 
 type Delta struct {

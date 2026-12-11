@@ -78,6 +78,8 @@ type conversation struct {
 	delegated     bool
 	requestPrefix requestPrefix
 	reduction     requestReduction
+
+	modelOutputReported bool
 }
 
 func New(o Options) *Agent {
@@ -158,6 +160,7 @@ func (a *Agent) resetConversation(msgs []llm.Message) {
 	a.conv.messages = msgs
 	a.conv.requestPrefix = requestPrefix{}
 	a.conv.reduction = requestReduction{}
+	a.conv.modelOutputReported = false
 	a.env.ForgetFiles()
 	a.env.ForgetWorkflow()
 	a.conv.announced, a.conv.carry = config.ModeYolo, nil

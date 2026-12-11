@@ -397,8 +397,11 @@ func (s *openAIStream) delta(d oaDelta) {
 		}
 	}
 	for _, raw := range d.ReasoningDetails {
-		if t := s.details.add(raw); t != "" && !reasoningShown {
+		t, hidden := s.details.add(raw)
+		if t != "" && !reasoningShown {
 			s.onDelta(Delta{Kind: DeltaReasoning, Text: t})
+		} else if hidden && !reasoningShown {
+			s.onDelta(Delta{Kind: DeltaActivity})
 		}
 	}
 	if d.Content != nil && *d.Content != "" {
@@ -406,6 +409,9 @@ func (s *openAIStream) delta(d oaDelta) {
 		s.onDelta(Delta{Kind: DeltaText, Text: *d.Content})
 	}
 	for _, tc := range d.ToolCalls {
+		if tc.Function.Name != "" || tc.Function.Arguments != "" {
+			s.onDelta(Delta{Kind: DeltaActivity})
+		}
 		s.toolCall(tc)
 	}
 }
@@ -491,11 +497,12 @@ type reasoningMerger struct {
 	byIdx map[float64]int
 }
 
-func (r *reasoningMerger) add(raw json.RawMessage) string {
+func (r *reasoningMerger) add(raw json.RawMessage) (string, bool) {
 	var item map[string]any
 	if err := json.Unmarshal(raw, &item); err != nil {
-		return ""
+		return "", false
 	}
+	data, _ := item["data"].(string)
 	if r.byIdx == nil {
 		r.byIdx = map[float64]int{}
 	}
@@ -516,13 +523,13 @@ func (r *reasoningMerger) add(raw json.RawMessage) string {
 			}
 			cur[k] = v
 		}
-		return shown
+		return shown, data != ""
 	}
 	r.items = append(r.items, item)
 	if hasIdx {
 		r.byIdx[idx] = len(r.items) - 1
 	}
-	return shown
+	return shown, data != ""
 }
 
 func (r *reasoningMerger) result() []json.RawMessage {

@@ -5,6 +5,7 @@ import (
 	"hash/maphash"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/paul-nameless/qit/internal/llm"
@@ -111,6 +112,16 @@ func (p requestPrefix) compare(next requestPrefix) (string, int) {
 func (a *Agent) requestStream(ctx context.Context, l live, req llm.Request, kind string, attempt int, overflow bool, unclipped []llm.Message, onDelta func(llm.Delta)) (llm.Message, llm.Usage, error) {
 	if l.session == nil {
 		return l.provider.Stream(ctx, req, onDelta)
+	}
+	if a.env.Activity != nil && !a.conv.modelOutputReported {
+		show := onDelta
+		onDelta = func(d llm.Delta) {
+			if !a.conv.modelOutputReported && (d.Kind == llm.DeltaActivity || strings.TrimSpace(d.Text) != "") {
+				a.conv.modelOutputReported = true
+				a.env.Activity(subagentOutputActivity, "")
+			}
+			show(d)
+		}
 	}
 	d := &llm.RequestUsage{
 		Kind: kind, Attempt: attempt, AfterOverflow: overflow,

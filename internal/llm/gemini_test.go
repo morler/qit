@@ -177,7 +177,7 @@ func TestGeminiThoughtsAreNotShown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if msg.Text() != "answer" || len(deltas) != 1 || deltas[0].Text != "answer" {
+	if msg.Text() != "answer" || len(deltas) != 2 || deltas[0] != (Delta{Kind: DeltaActivity}) || deltas[1] != (Delta{Kind: DeltaText, Text: "answer"}) {
 		t.Errorf("thought leaked: msg %+v deltas %+v", msg, deltas)
 	}
 	if len(msg.Blocks) != 2 || msg.Blocks[0].Type != BlockReasoning || !strings.Contains(string(msg.Blocks[0].Raw), "SIG") || msg.Blocks[1].Text != "answer" {

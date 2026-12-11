@@ -19,10 +19,12 @@ import (
 )
 
 const (
-	subagentGrace    = 5 * time.Second
-	ParentSessionEnv = "QI_PARENT_SESSION"
-	SubagentEnv      = "QI_SUBAGENT"
-	SubagentRefsEnv  = "QI_SUBAGENT_REFS"
+	subagentGrace           = 5 * time.Second
+	subagentFirstOutputWait = 10 * time.Minute
+	subagentOutputActivity  = "model_output"
+	ParentSessionEnv        = "QI_PARENT_SESSION"
+	SubagentEnv             = "QI_SUBAGENT"
+	SubagentRefsEnv         = "QI_SUBAGENT_REFS"
 )
 
 type SubagentRunner struct {
@@ -40,6 +42,7 @@ type SubagentRunner struct {
 	ExeArgs          []string
 	Grace            time.Duration
 	Timeout          time.Duration
+	firstOutputWait  time.Duration
 }
 
 func (r *SubagentRunner) Env() ([]string, error) {
@@ -96,8 +99,8 @@ func (r *SubagentRunner) Args(task tools.SubagentTask) []string {
 
 func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, progress func(string)) (string, error) {
 	limit := r.timeout(task)
-	ctx, cancel := context.WithTimeout(parent, limit)
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
 	cmd, err := r.command(ctx, task)
 	if err != nil {
 		return "", err
@@ -107,20 +110,28 @@ func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, pr
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
+	wait := r.firstOutputWait
+	if wait <= 0 {
+		wait = subagentFirstOutputWait
+	}
+	firstOutput, stop := subagentTimers(wait, limit, cancel)
 	read := make(chan entriesResult, 1)
-	go func() { read <- r.readEntries(stdout, progress) }()
+	go func() { read <- r.readEntries(stdout, progress, firstOutput) }()
 	waitErr := cmd.Wait()
 	out.Close()
 	res := <-read
+	stop()
 	switch {
 	case parent.Err() != nil:
 		return "", parent.Err()
-	case ctx.Err() != nil:
+	case context.Cause(ctx) == context.DeadlineExceeded:
 		retry := min(2*limit, tools.SubagentTimeout)
 		if task.Timeout == 0 && task.Kind != "" && retry > limit {
-			return "", fmt.Errorf("%s task timed out after %s; narrow the task or retry once with timeout: %d (seconds): %w", task.Kind, limit, retry/time.Second, ctx.Err())
+			return "", fmt.Errorf("%s task timed out after %s; narrow the task or retry once with timeout: %d (seconds): %w", task.Kind, limit, retry/time.Second, context.DeadlineExceeded)
 		}
-		return "", fmt.Errorf("timed out after %s: %w", limit, ctx.Err())
+		return "", fmt.Errorf("timed out after %s: %w", limit, context.DeadlineExceeded)
+	case ctx.Err() != nil:
+		return "", context.Cause(ctx)
 	case waitErr != nil:
 		return "", waitErr
 	case res.err != nil:
@@ -129,6 +140,25 @@ func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, pr
 		return "", tools.ErrSubagentNoReport
 	}
 	return res.answer, nil
+}
+
+func subagentTimers(wait, limit time.Duration, cancel context.CancelCauseFunc) (firstOutput, stop func()) {
+	waiting := time.AfterFunc(wait, func() {
+		cancel(fmt.Errorf("timed out after %s waiting for first model output: %w", wait, context.DeadlineExceeded))
+	})
+	var execution *time.Timer
+	firstOutput = func() {
+		if waiting.Stop() {
+			execution = time.AfterFunc(limit, func() { cancel(context.DeadlineExceeded) })
+		}
+	}
+	stop = func() {
+		waiting.Stop()
+		if execution != nil {
+			execution.Stop()
+		}
+	}
+	return firstOutput, stop
 }
 
 type entriesResult struct {
@@ -177,7 +207,7 @@ func (r *SubagentRunner) grace() time.Duration {
 	return subagentGrace
 }
 
-func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string)) entriesResult {
+func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string), firstOutput func()) entriesResult {
 	sc := session.NewScanner(rd, 1<<20)
 	answer, final, workflow := "", false, ""
 	for sc.Scan() {
@@ -187,6 +217,8 @@ func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string)) entrie
 		}
 		if e.Type == session.TypeActivity && e.Activity != nil {
 			switch e.Activity.Kind {
+			case subagentOutputActivity:
+				firstOutput()
 			case tools.ActivityWorkflow:
 				workflow = tools.OneLine(e.Activity.Text, 160)
 				if workflow == "" {

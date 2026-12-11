@@ -223,8 +223,23 @@ func (s *responsesStream) handle(ev sseEvent) error {
 		if e.SummaryIndex > 0 {
 			s.onDelta(Delta{Kind: DeltaReasoning, Text: "\n\n"})
 		}
+	case "response.function_call_arguments.delta", "response.refusal.delta":
+		if e.Delta != "" {
+			s.onDelta(Delta{Kind: DeltaActivity})
+		}
+	case "response.output_item.added":
+		var it rsItem
+		if json.Unmarshal(e.Item, &it) == nil && it.Type == "function_call" && it.Name != "" {
+			s.onDelta(Delta{Kind: DeltaActivity})
+		}
 	case "response.output_item.done":
-		return s.item(e.Item)
+		before := len(s.blocks)
+		if err := s.item(e.Item); err != nil {
+			return err
+		}
+		if len(s.blocks) > before {
+			s.onDelta(Delta{Kind: DeltaActivity})
+		}
 	case "response.completed", "response.incomplete":
 		return s.end(e)
 	case "response.failed":

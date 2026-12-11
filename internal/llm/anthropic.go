@@ -281,10 +281,13 @@ func (s *anthropicStream) startBlock(e anthEvent) {
 		s.blocks = append(s.blocks, nil)
 	}
 	b := &anthBlock{kind: kind, raw: raw}
-	if t, ok := raw["text"].(string); ok {
-		b.text.WriteString(t)
-	}
+	text, _ := raw["text"].(string)
+	b.text.WriteString(text)
 	s.blocks[e.Index] = b
+	thinking, _ := raw["thinking"].(string)
+	if text != "" || thinking != "" || kind == "redacted_thinking" || kind == "tool_use" {
+		s.onDelta(Delta{Kind: DeltaActivity})
+	}
 }
 
 func (s *anthropicStream) delta(e anthEvent) {

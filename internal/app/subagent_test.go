@@ -18,6 +18,7 @@ import (
 
 	"github.com/paul-nameless/qit/internal/config"
 	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/session"
 	"github.com/paul-nameless/qit/internal/ui"
 )
 
@@ -31,6 +32,7 @@ func (d *subagentDisplay) ToolProgress(_ string, text string) {
 }
 
 func TestSubagentHandoffIsolation(t *testing.T) {
+	t.Setenv("QI_SESSION_DIR", t.TempDir())
 	const task = "Check the VM boundary; no file edits.\nReport what you observed."
 	const step = "Child-only progress"
 	const report = "Finding: isolated VM. Evidence: typeof returned undefined. Unknowns: none."
@@ -110,6 +112,26 @@ func TestSubagentHandoffIsolation(t *testing.T) {
 	defer cancel()
 	if _, _, err := a.Turn(ctx, llm.UserText("parent-only conversation").Blocks); err != nil {
 		t.Fatal(err)
+	}
+	childLogs, err := filepath.Glob(filepath.Join(session.Dir(cwd), "subagents", "*.jsonl"))
+	if err != nil || len(childLogs) != 1 {
+		t.Fatalf("child session logs: %v, %v", childLogs, err)
+	}
+	entries, err := session.Entries(childLogs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	for _, e := range entries {
+		if e.Activity != nil && e.Activity.Kind == "model_output" {
+			if started || e.Activity.Text != "" {
+				t.Fatalf("unexpected model output signal: %+v", e.Activity)
+			}
+			started = true
+		}
+		if e.Message != nil && e.Message.Role == llm.RoleAssistant && !started {
+			t.Fatal("child did not signal its first model output before the assistant message")
+		}
 	}
 	parentRequest := parent.Last()
 	if got := lastResult(t, parentRequest); got.IsError || got.ToolUseID != "parent-delegate" || got.Text != report {

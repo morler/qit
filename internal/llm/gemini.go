@@ -353,6 +353,9 @@ func (s *geminiStream) handle(ev sseEvent) error {
 			s.finish = cand.FinishReason
 		}
 		for _, p := range cand.Content.Parts {
+			if p.FunctionCall != nil || p.InlineData != nil || p.Thought && p.Text != "" {
+				s.onDelta(Delta{Kind: DeltaActivity})
+			}
 			if p.Thought && p.FunctionCall == nil {
 				s.parts = append(s.parts, p)
 				continue

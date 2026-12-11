@@ -620,6 +620,7 @@ func TestSubagentStreamsActivityInsideRun(t *testing.T) {
 		{Kind: tools.ActivityWorkflow, Text: "workflow 0/1 done · Inspect"},
 		{Kind: tools.ActivityTool, Text: "probe"},
 		{Kind: tools.ActivityWorkflow, Text: "workflow 1/1 done"},
+		{Kind: "model_output"},
 	}
 	if !reflect.DeepEqual(events, want) {
 		t.Errorf("got events %+v, want %+v", events, want)

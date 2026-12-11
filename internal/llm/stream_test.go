@@ -18,6 +18,53 @@ func feed(t *testing.T, st streamState, events ...string) (Message, Usage, error
 	return finish(st.result())
 }
 
+func TestModelOutputSignals(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		makeStream func(func(Delta)) streamState
+		metadata   []string
+		output     string
+	}{
+		{"anthropic tool", func(cb func(Delta)) streamState { return &anthropicStream{onDelta: cb} },
+			[]string{
+				`{"type":"message_start","message":{"usage":{"input_tokens":3}}}`,
+				`{"type":"ping"}`,
+				`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+			}, `{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"a","name":"run","input":{}}}`},
+		{"openai tool", func(cb func(Delta)) streamState { return &openAIStream{onDelta: cb} },
+			[]string{`{"choices":[{"delta":{"role":"assistant","content":""}}]}`},
+			`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"run"}}]}}]}`},
+		{"openai hidden reasoning", func(cb func(Delta)) streamState { return &openAIStream{onDelta: cb} },
+			nil, `{"choices":[{"delta":{"reasoning_details":[{"type":"reasoning.encrypted","data":"opaque"}]}}]}`},
+		{"responses tool", func(cb func(Delta)) streamState { return &responsesStream{onDelta: cb} },
+			[]string{`{"type":"response.created"}`, `{"type":"response.in_progress"}`},
+			`{"type":"response.function_call_arguments.delta","delta":"{"}`},
+		{"gemini tool", func(cb func(Delta)) streamState { return &geminiStream{onDelta: cb} },
+			[]string{`{"usageMetadata":{"promptTokenCount":3}}`},
+			`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"run","args":{}}}]}}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []Delta
+			st := tc.makeStream(func(d Delta) { got = append(got, d) })
+			for _, meta := range tc.metadata {
+				if err := st.handle(sseEvent{Data: []byte(meta)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(got) != 0 {
+				t.Fatalf("metadata triggered a delta: %+v", got)
+			}
+			if err := st.handle(sseEvent{Data: []byte(tc.output)}); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0] != (Delta{Kind: DeltaActivity}) {
+				t.Fatalf("expected a signal without exposing its contents, got %+v", got)
+			}
+		})
+	}
+}
+
 func TestAnthropicStreamState(t *testing.T) {
 	var deltas []Delta
 	text := []string{
