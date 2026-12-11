@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -23,10 +24,11 @@ const (
 )
 
 type subagentTaskInfo struct {
-	id      int
-	callID  string
-	profile string
-	child   string
+	id         int
+	callID     string
+	profile    string
+	child      string
+	background bool
 
 	report   subagentReport
 	status   subagentState
@@ -41,6 +43,13 @@ type profileSlots struct {
 	ch chan struct{}
 }
 
+type subagentNotice struct {
+	ID     int
+	Status string
+	Text   string
+	Quiet  bool
+}
+
 type Subagents struct {
 	mu       sync.Mutex
 	used     int
@@ -48,10 +57,12 @@ type Subagents struct {
 	stopping bool
 	live     map[int]*subagentTaskInfo
 	slots    map[string]*profileSlots
+	notices  []subagentNotice
+	changed  chan struct{}
 }
 
 func NewSubagents() *Subagents {
-	return &Subagents{live: map[int]*subagentTaskInfo{}, slots: map[string]*profileSlots{}}
+	return &Subagents{live: map[int]*subagentTaskInfo{}, slots: map[string]*profileSlots{}, changed: make(chan struct{}, 1)}
 }
 
 func (s *Subagents) reserve() error {
@@ -67,7 +78,7 @@ func (s *Subagents) reserve() error {
 	return nil
 }
 
-func (s *Subagents) newTask(parent context.Context, callID, profile string) (context.Context, *subagentTaskInfo) {
+func (s *Subagents) newTask(parent context.Context, callID, profile string, background bool) (context.Context, *subagentTaskInfo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopping || parent.Err() != nil {
@@ -76,12 +87,13 @@ func (s *Subagents) newTask(parent context.Context, callID, profile string) (con
 	ctx, cancel := context.WithCancel(parent)
 	s.seq++
 	info := &subagentTaskInfo{
-		id:      s.seq,
-		callID:  callID,
-		profile: profile,
-		status:  subagentQueued,
-		cancel:  cancel,
-		gone:    make(chan struct{}),
+		id:         s.seq,
+		callID:     callID,
+		profile:    profile,
+		background: background,
+		status:     subagentQueued,
+		cancel:     cancel,
+		gone:       make(chan struct{}),
 	}
 	s.live[info.id] = info
 	return ctx, info
@@ -168,17 +180,81 @@ func reportFor(answer string, err error) subagentReport {
 func (s *Subagents) finish(info *subagentTaskInfo, report subagentReport) subagentReport {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !info.settled {
-		if info.canceled {
-			report = canceledReport()
+	if info.settled {
+		return info.report
+	}
+	if info.canceled {
+		report = canceledReport()
+	}
+	info.settled = true
+	info.status = subagentState(report.Status)
+	info.report = report
+	info.cancel()
+	close(info.gone)
+	if info.background && !info.canceled {
+		s.notices = append(s.notices, subagentNotice{ID: info.id, Status: string(info.status), Text: subagentNoticeText(info.id, info.status)})
+		select {
+		case s.changed <- struct{}{}:
+		default:
 		}
-		info.settled = true
-		info.status = subagentState(report.Status)
-		info.report = report
-		info.cancel()
-		close(info.gone)
 	}
 	return info.report
+}
+
+func subagentNoticeText(id int, status subagentState) string {
+	follow := "subagent_status(" + strconv.Itoa(id) + ") shows its terminal state"
+	if status == subagentDone {
+		follow = "read its final report with subagent_status(" + strconv.Itoa(id) + ")"
+	}
+	return fmt.Sprintf("<background-subagent id=\"%d\" status=%q>Background subagent task %d finished; %s. This notice carries no logs, tool output or partial answer.</background-subagent>", id, status, id, follow)
+}
+
+func (s *Subagents) Changed() <-chan struct{} { return s.changed }
+
+func (s *Subagents) HasNotices() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.notices) > 0
+}
+
+func (s *Subagents) Exited() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, n := range s.notices {
+		if !n.Quiet {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Subagents) Hold() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.notices {
+		s.notices[i].Quiet = true
+	}
+}
+
+func (s *Subagents) TakeNotices() []subagentNotice {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := s.notices
+	s.notices = nil
+	return n
+}
+
+func (s *Subagents) Waiting() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := make([]int, 0, len(s.live))
+	for id, info := range s.live {
+		if info.background && !info.settled {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 func (s *Subagents) Reset(used int) {
@@ -188,6 +264,7 @@ func (s *Subagents) Reset(used int) {
 	s.used = min(used, maxSessionSubagents)
 	s.live = map[int]*subagentTaskInfo{}
 	s.slots = map[string]*profileSlots{}
+	s.notices = nil
 	s.stopping = false
 }
 
@@ -205,6 +282,7 @@ func (s *Subagents) KillAll() {
 	for _, info := range targets {
 		<-info.gone
 	}
+	s.TakeNotices()
 }
 
 func (i *subagentTaskInfo) stop() {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/paul-nameless/qit/internal/config"
 	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/paul-nameless/qit/internal/llm/llmtest"
 	"github.com/paul-nameless/qit/internal/session"
 	"github.com/paul-nameless/qit/internal/tools"
 	"golang.org/x/sys/unix"
@@ -300,5 +301,95 @@ func TestBackgroundSubagentKeepsDispatchSettings(t *testing.T) {
 	}
 	if !reflect.DeepEqual(worker.Access.ReadOnlyAllow, []string{"original"}) {
 		t.Fatal("queued background task lost its access policy")
+	}
+}
+
+func subagentAgent(t *testing.T, p *llmtest.Provider, ui Display, run tools.SubagentFunc, headless bool) *Agent {
+	o := agentOptions(t, p, ui)
+	o.Headless = headless
+	o.Subagent = run
+	o.BackgroundSubagent = func() tools.SubagentFunc { return run }
+	o.Tool = tools.Run(tools.Subagent(o.Config.SubagentChoices()), tools.SubagentStatus(), tools.SubagentCancel())
+	return New(o)
+}
+
+func TestHeadlessWaitsForBackgroundSubagent(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	report := "the private report body"
+	p := &llmtest.Provider{Reply: llmtest.Script(
+		runCall("c1", `const t = await subagent("work", {background: true}); return t.status`),
+		llmtest.Text("dispatched"),
+	)}
+	run := func(ctx context.Context, _ tools.SubagentTask, _ func(string), _ func(string)) (string, error) {
+		select {
+		case <-release:
+			return report, nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	a := subagentAgent(t, p, onJobWait(func() { close(release) }), run, true)
+	t.Cleanup(a.Subagents().KillAll)
+	final, stats, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: "go"}})
+	if err != nil || final != "done" || stats.Requests != 4 {
+		t.Fatalf("final %q stats %+v err %v", final, stats, err)
+	}
+	if got := lastText(lastOf(p.Request(2))); !strings.Contains(got, "<background-subagents>Background subagent task 1 is still running") || !strings.Contains(got, "subagent_status(N)") {
+		t.Fatalf("nudge %q", got)
+	}
+	text := lastText(lastOf(p.Request(3)))
+	if !strings.Contains(text, `<background-subagent id="1" status="completed">`) || !strings.Contains(text, "subagent_status(1)") {
+		t.Fatalf("notice %q", text)
+	}
+	if strings.Contains(text, report) {
+		t.Fatalf("notice leaked the report: %q", text)
+	}
+}
+
+func TestSubagentNoticesJoinNextTurn(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	p := &llmtest.Provider{Reply: llmtest.Script(
+		runCall("c1", `const a = await subagent("one", {background: true}); const b = await subagent("two", {background: true}); return a.id + ":" + b.id`),
+		llmtest.Text("started"),
+	)}
+	run := func(ctx context.Context, task tools.SubagentTask, _ func(string), _ func(string)) (string, error) {
+		select {
+		case <-release:
+			return "report for " + task.Prompt, nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	a := subagentAgent(t, p, nopDisplay{}, run, false)
+	t.Cleanup(a.Subagents().KillAll)
+	if _, _, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: "go"}}); err != nil {
+		t.Fatal(err)
+	}
+	if a.Subagents().Exited() {
+		t.Fatal("a running task woke the session")
+	}
+	close(release)
+	timeout := time.After(10 * time.Second)
+	for len(a.Subagents().Waiting()) > 0 {
+		select {
+		case <-a.Subagents().Changed():
+		case <-timeout:
+			t.Fatal("the tasks never finished")
+		}
+	}
+	if !a.Subagents().Exited() {
+		t.Fatal("settled tasks left no notice")
+	}
+	if _, _, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: "next"}}); err != nil {
+		t.Fatal(err)
+	}
+	text := lastText(lastOf(p.Last()))
+	if !strings.Contains(text, "next") || strings.Count(text, "<background-subagent id=") != 2 || !strings.Contains(text, `id="1"`) || !strings.Contains(text, `id="2"`) {
+		t.Fatalf("notices %q", text)
+	}
+	if strings.Contains(text, "report for") {
+		t.Fatalf("a report leaked into the notices: %q", text)
 	}
 }

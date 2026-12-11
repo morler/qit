@@ -87,7 +87,7 @@ func TestSubagentQueueCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s := NewSubagents()
-	taskCtx, info := s.newTask(ctx, "run.1", "fast")
+	taskCtx, info := s.newTask(ctx, "run.1", "fast", false)
 	env := &Env{Subagents: s, Subagent: func(context.Context, SubagentTask, func(string), func(string)) (string, error) {
 		t.Error("canceled child launched")
 		return "unexpected", nil

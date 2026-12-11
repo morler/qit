@@ -309,6 +309,15 @@ func (a *Agent) jobBlocks() []llm.Block {
 	return out
 }
 
+func (a *Agent) subagentBlocks() []llm.Block {
+	var out []llm.Block
+	for _, n := range a.env.Subagents.TakeNotices() {
+		a.ui.Info(fmt.Sprintf("background subagent %d finished: %s", n.ID, n.Status))
+		out = append(out, llm.Block{Type: llm.BlockText, Text: n.Text})
+	}
+	return out
+}
+
 func (a *Agent) awaitJobs(ctx context.Context) bool {
 	announced := false
 	for {
@@ -334,6 +343,31 @@ func (a *Agent) awaitJobs(ctx context.Context) bool {
 	}
 }
 
+func (a *Agent) awaitSubagents(ctx context.Context) bool {
+	announced := false
+	for {
+		if !a.headless {
+			return a.env.Subagents.HasNotices()
+		}
+		ids := a.env.Subagents.Waiting()
+		if a.env.Subagents.HasNotices() {
+			return true
+		}
+		if len(ids) == 0 {
+			return false
+		}
+		if !announced {
+			announced = true
+			a.ui.Info(fmt.Sprintf("waiting for background subagent %s to finish before the run ends", taskList(ids)))
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-a.env.Subagents.Changed():
+		}
+	}
+}
+
 func (a *Agent) jobsNudge(nudged *bool) ([]llm.Block, bool) {
 	if !a.headless || *nudged || a.env.Jobs.HasNotices() {
 		return nil, false
@@ -349,6 +383,34 @@ func (a *Agent) jobsNudge(nudged *bool) ([]llm.Block, bool) {
 	}
 	text := fmt.Sprintf("<background-jobs>Background %s %s still running, and this run waits for running jobs before it ends. Kill servers and anything else you no longer need with jobs({kill: N}). Then reply with your complete final answer again: only your last reply is returned. To wait for the rest, reply with it now.</background-jobs>", jobList(ids), verb)
 	return []llm.Block{{Type: llm.BlockText, Text: text}}, true
+}
+
+func (a *Agent) subagentNudge(nudged *bool) ([]llm.Block, bool) {
+	if !a.headless || *nudged || a.env.Subagents.HasNotices() {
+		return nil, false
+	}
+	ids := a.env.Subagents.Waiting()
+	if len(ids) == 0 {
+		return nil, false
+	}
+	*nudged = true
+	verb := "is"
+	if len(ids) > 1 {
+		verb = "are"
+	}
+	text := fmt.Sprintf("<background-subagents>Background subagent %s %s still running, and this run waits for them before it ends. Query one with subagent_status(N) and stop any you no longer need with subagent_cancel(N). Then reply with your complete final answer again: only your last reply is returned.</background-subagents>", taskList(ids), verb)
+	return []llm.Block{{Type: llm.BlockText, Text: text}}, true
+}
+
+func taskList(ids []int) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.Itoa(id)
+	}
+	if len(ids) == 1 {
+		return "task " + parts[0]
+	}
+	return "tasks " + strings.Join(parts, ", ")
 }
 
 func jobList(ids []int) string {
@@ -543,6 +605,7 @@ type turnState struct {
 	overflowRetried bool
 	afterOverflow   bool
 	nudged          bool
+	subNudged       bool
 	stopActive      bool
 }
 
@@ -610,7 +673,10 @@ func (t *turnState) afterReply(ctx context.Context, a *Agent, msg llm.Message, c
 	if nudge, ok := a.jobsNudge(&t.nudged); ok {
 		return nudge, false, "", nil
 	}
-	if !a.awaitJobs(ctx) {
+	if nudge, ok := a.subagentNudge(&t.subNudged); ok {
+		return nudge, false, "", nil
+	}
+	if !a.awaitJobs(ctx) && !a.awaitSubagents(ctx) {
 		if ctx.Err() != nil && a.headless {
 			return nil, true, msg.Text(), nil
 		}
@@ -636,6 +702,7 @@ func (a *Agent) addTurnNotes(blocks []llm.Block) ([]llm.Block, func()) {
 		blocks = append(blocks, cb)
 	}
 	blocks = append(blocks, a.jobBlocks()...)
+	blocks = append(blocks, a.subagentBlocks()...)
 	carry := slices.Clone(blocks[n:])
 	announced := a.conv.announced
 	if mb, ok := a.modeBlock(); ok {
@@ -683,6 +750,7 @@ func (a *Agent) stopHookBlocks(ctx context.Context, answer string, active *bool)
 
 func (a *Agent) appendNext(next []llm.Block) {
 	next = append(next, a.jobBlocks()...)
+	next = append(next, a.subagentBlocks()...)
 	if q := a.DrainQueue(); len(q) > 0 {
 		next = append(next, llm.Block{Type: llm.BlockText, Text: llm.QueuedLead})
 		next = append(next, q...)

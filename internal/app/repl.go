@@ -123,8 +123,8 @@ func (r *repl) run() error {
 		r.editor.OnAt = r.filePicker
 	}
 	r.editor.OnCopyID = func() { r.report(r.copyAnswer("id")) }
-	r.editor.Wake = r.agent.Jobs().Changed()
-	r.editor.Woken = r.agent.Jobs().Exited
+	r.editor.Wake = r.wakeSignals()
+	r.editor.Woken = func() bool { return r.agent.Jobs().Exited() || r.agent.Subagents().Exited() }
 	r.handleSignals()
 	r.handleResize()
 	r.banner()
@@ -138,7 +138,7 @@ func (r *repl) run() error {
 			return nil
 		}
 		if errors.Is(err, ui.ErrWake) {
-			draft = r.jobTurn()
+			draft = r.wakeTurn()
 			continue
 		}
 		if errors.Is(err, ui.ErrInterrupt) {
@@ -170,15 +170,34 @@ func (r *repl) run() error {
 	}
 }
 
-func (r *repl) jobTurn() string {
-	if !r.agent.Jobs().Exited() {
+func (r *repl) wakeSignals() <-chan struct{} {
+	wake := make(chan struct{}, 1)
+	go func() {
+		defer ui.CleanupOnPanic()
+		for {
+			select {
+			case <-r.agent.Jobs().Changed():
+			case <-r.agent.Subagents().Changed():
+			}
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	return wake
+}
+
+func (r *repl) wakeTurn() string {
+	if !r.agent.Jobs().Exited() && !r.agent.Subagents().Exited() {
 		return ""
 	}
 	if r.autoTurns >= maxAutoTurns {
 		r.agent.Jobs().Hold()
+		r.agent.Subagents().Hold()
 		if r.autoTurns == maxAutoTurns {
 			r.autoTurns++
-			r.display.Info("background jobs keep finishing; their notices wait for your next message")
+			r.display.Info("background tasks keep finishing; their notices wait for your next message")
 		}
 		return ""
 	}
@@ -349,6 +368,7 @@ func (r *repl) turn(prepare func(context.Context) ([]llm.Block, error), draft st
 	r.lastCancelled = errors.Is(err, context.Canceled)
 	if r.lastCancelled {
 		r.agent.Jobs().Hold()
+		r.agent.Subagents().Hold()
 		r.autoTurns = maxAutoTurns + 1
 	}
 	if !r.lastCancelled {

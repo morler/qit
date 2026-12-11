@@ -71,6 +71,26 @@ func testRepl(t *testing.T, cfg config.Config, p llm.Provider) (*repl, capture) 
 	return r, out
 }
 
+func testSubagentRepl(t *testing.T, cfg config.Config, p llm.Provider) (*repl, capture) {
+	t.Setenv("QI_SESSION_DIR", t.TempDir())
+	display, out := capturePrinter(t)
+	if cfg.CompactAt == (config.Threshold{}) {
+		cfg.CompactAt = config.Threshold{Tokens: 1 << 30}
+	}
+	if cfg.Picker == "" {
+		cfg.Picker = "cat"
+	}
+	a, runner := buildAgent(cfg, options{}, t.TempDir(), p, display, false, false)
+	r := &repl{agent: a, display: display, hooks: &agent.Hooks{}, runner: runner}
+	r.hooks.Attach(a)
+	if err := r.newSession(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.closeResources() })
+	r.editor = ui.NewEditor(&ui.Terminal{Keys: make(chan ui.Key, 64)}, display, filepath.Join(t.TempDir(), "history"))
+	return r, out
+}
+
 func writeSkill(t *testing.T, dir, name, body string) agent.Skill {
 	path := filepath.Join(dir, name, "SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -578,7 +598,7 @@ func TestFinishedJobStartsTurn(t *testing.T) {
 	r.turn(func(context.Context) ([]llm.Block, error) {
 		return []llm.Block{{Type: llm.BlockText, Text: "go"}}, nil
 	}, "")
-	if got := r.jobTurn(); got != "" || len(p.Requests()) != 2 {
+	if got := r.wakeTurn(); got != "" || len(p.Requests()) != 2 {
 		t.Fatalf("a wake without an exited job started a turn: %q after %d requests", got, len(p.Requests()))
 	}
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {
@@ -592,7 +612,7 @@ func TestFinishedJobStartsTurn(t *testing.T) {
 			t.Fatal("the job never finished")
 		}
 	}
-	if got := r.jobTurn(); got != "" || len(p.Requests()) != 3 {
+	if got := r.wakeTurn(); got != "" || len(p.Requests()) != 3 {
 		t.Fatalf("draft %q after %d requests", got, len(p.Requests()))
 	}
 	msgs := p.Request(2).Messages
@@ -627,8 +647,98 @@ func TestAutomaticTurnsAreCapped(t *testing.T) {
 		}
 	}
 	r.autoTurns = maxAutoTurns
-	if got := r.jobTurn(); got != "" || len(p.Requests()) != 2 || r.agent.Jobs().Exited() {
+	if got := r.wakeTurn(); got != "" || len(p.Requests()) != 2 || r.agent.Jobs().Exited() {
 		t.Fatalf("a capped wake started a turn or kept waking: %d requests, exited %v", len(p.Requests()), r.agent.Jobs().Exited())
+	}
+	if !strings.Contains(out.String(), "their notices wait for your next message") {
+		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+func gatedSubagentChild(t *testing.T) (gate, path string) {
+	t.Helper()
+	dir := t.TempDir()
+	gate = filepath.Join(dir, "gate")
+	path = filepath.Join(dir, "qit")
+	body := "while [ ! -e \"" + gate + "\" ]; do sleep 0.01; done\n" +
+		"echo '{\"type\":\"meta\",\"kind\":\"headless\",\"id\":\"child-1\"}'\n" +
+		"echo '{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"blocks\":[{\"type\":\"text\",\"text\":\"the private report body\"}]}}'\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return gate, path
+}
+
+func TestFinishedBackgroundSubagentStartsTurn(t *testing.T) {
+	gate, path := gatedSubagentChild(t)
+	p := script(llmtest.Script(
+		runCall("c1", `return (await subagent("work", {background: true})).id`),
+		llmtest.Text("started"),
+	))
+	r, _ := testSubagentRepl(t, config.Config{Model: "m"}, p)
+	r.runner.Exe, r.runner.ExeArgs = "/bin/sh", []string{path}
+	r.turn(func(context.Context) ([]llm.Block, error) {
+		return []llm.Block{{Type: llm.BlockText, Text: "go"}}, nil
+	}, "")
+	if got := r.wakeTurn(); got != "" || len(p.Requests()) != 2 {
+		t.Fatalf("a wake without a finished task started a turn: %q after %d requests", got, len(p.Requests()))
+	}
+	if r.agent.Subagents().Exited() {
+		t.Fatal("a running task woke the session")
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	timeout := time.After(10 * time.Second)
+	for !r.agent.Subagents().Exited() {
+		select {
+		case <-r.agent.Subagents().Changed():
+		case <-timeout:
+			t.Fatal("the task never finished")
+		}
+	}
+	if got := r.wakeTurn(); got != "" || len(p.Requests()) != 3 {
+		t.Fatalf("draft %q after %d requests", got, len(p.Requests()))
+	}
+	msgs := p.Request(2).Messages
+	last := msgs[len(msgs)-1]
+	text := last.Text()
+	if last.Role != llm.RoleUser || !strings.Contains(text, `<background-subagent id="1" status="completed">`) {
+		t.Fatalf("the turn did not carry the notice: %+v", last)
+	}
+	if strings.Contains(text, "the private report body") {
+		t.Fatalf("the notice leaked the report: %q", text)
+	}
+}
+
+func TestAutomaticTurnsAreCappedForSubagents(t *testing.T) {
+	gate, path := gatedSubagentChild(t)
+	p := script(llmtest.Script(
+		runCall("c1", `return (await subagent("work", {background: true})).id`),
+		llmtest.Text("started"),
+	))
+	r, out := testSubagentRepl(t, config.Config{Model: "m"}, p)
+	r.runner.Exe, r.runner.ExeArgs = "/bin/sh", []string{path}
+	r.turn(func(context.Context) ([]llm.Block, error) {
+		return []llm.Block{{Type: llm.BlockText, Text: "go"}}, nil
+	}, "")
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	timeout := time.After(10 * time.Second)
+	for !r.agent.Subagents().Exited() {
+		select {
+		case <-r.agent.Subagents().Changed():
+		case <-timeout:
+			t.Fatal("the task never finished")
+		}
+	}
+	r.autoTurns = maxAutoTurns
+	if got := r.wakeTurn(); got != "" || len(p.Requests()) != 2 || r.agent.Subagents().Exited() {
+		t.Fatalf("a capped wake started a turn or kept waking: %d requests, exited %v", len(p.Requests()), r.agent.Subagents().Exited())
+	}
+	if !r.agent.Subagents().HasNotices() {
+		t.Fatal("a capped notice should stay for the next message")
 	}
 	if !strings.Contains(out.String(), "their notices wait for your next message") {
 		t.Errorf("output:\n%s", out.String())

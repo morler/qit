@@ -26,7 +26,7 @@ func TestSubagentTaskIDsAndStates(t *testing.T) {
 		child("child-1")
 		return "answer", nil
 	}}
-	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	ctx, info := s.newTask(context.Background(), "run.1", "fast", false)
 	if info.status != subagentQueued || info.running || info.callID != "run.1" {
 		t.Fatalf("fresh task %+v", info.info())
 	}
@@ -62,7 +62,7 @@ func TestSubagentStartupFailureSettlesFailed(t *testing.T) {
 	env := &Env{Subagents: s, Subagent: func(context.Context, SubagentTask, func(string), func(string)) (string, error) {
 		return "", fmt.Errorf("child launch failed")
 	}}
-	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	ctx, info := s.newTask(context.Background(), "run.1", "fast", false)
 	res := s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
 	if res.Status != string(subagentFailed) {
 		t.Fatalf("result %+v", res)
@@ -85,7 +85,7 @@ func TestSubagentCancelRace(t *testing.T) {
 		<-ctx.Done()
 		return "", ctx.Err()
 	}}
-	taskCtx, info := s.newTask(ctx, "run.1", "fast")
+	taskCtx, info := s.newTask(ctx, "run.1", "fast", false)
 	res := s.run(taskCtx, env.Subagent, info, SubagentTask{}, 0, nil)
 	if res.Status != string(subagentCanceled) {
 		t.Fatalf("result %+v", res)
@@ -107,10 +107,10 @@ func TestSubagentKillAllRejectsLateUpdates(t *testing.T) {
 	env := &Env{Subagents: s, Subagent: func(_ context.Context, _ SubagentTask, _ func(string), _ func(string)) (string, error) {
 		return "late", nil
 	}}
-	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	ctx, info := s.newTask(context.Background(), "run.1", "fast", false)
 	go s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
 	s.Reset(5)
-	_, next := s.newTask(context.Background(), "run.1", "fast")
+	_, next := s.newTask(context.Background(), "run.1", "fast", false)
 	s.bindChild(info, "late-child")
 	if _, ok := s.Task(info.id); ok {
 		t.Fatal("old task survived reset")
@@ -131,7 +131,7 @@ func TestSubagentConcurrentKillAllRace(t *testing.T) {
 		}}
 		var wg sync.WaitGroup
 		for i := range 8 {
-			ctx, info := s.newTask(context.Background(), fmt.Sprintf("run.%d", i), "fast")
+			ctx, info := s.newTask(context.Background(), fmt.Sprintf("run.%d", i), "fast", false)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -163,7 +163,7 @@ func TestSubagentKillAllWaitsForRunningTask(t *testing.T) {
 		<-ctx.Done()
 		return "", ctx.Err()
 	}}
-	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	ctx, info := s.newTask(context.Background(), "run.1", "fast", false)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -183,7 +183,7 @@ func TestSubagentKillAllWaitsForRunningTask(t *testing.T) {
 func TestSubagentBindChildBindsOnce(t *testing.T) {
 	t.Parallel()
 	s := NewSubagents()
-	_, info := s.newTask(context.Background(), "run.1", "fast")
+	_, info := s.newTask(context.Background(), "run.1", "fast", false)
 	s.bindChild(info, "child-1")
 	s.bindChild(info, "child-2")
 	if info.child != "child-1" {
@@ -215,7 +215,7 @@ func TestSubagentCancelBeforeStart(t *testing.T) {
 		t.Error("canceled child launched")
 		return "unexpected", nil
 	}}
-	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	ctx, info := s.newTask(context.Background(), "run.1", "fast", false)
 	info.stop()
 	res := s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
 	if res.Status != string(subagentCanceled) {
@@ -237,7 +237,7 @@ func TestSubagentCanceledBeforeSlotAcquire(t *testing.T) {
 		t.Error("canceled child launched")
 		return "unexpected", nil
 	}}
-	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	ctx, info := s.newTask(context.Background(), "run.1", "fast", false)
 	info.stop()
 	res := s.run(ctx, env.Subagent, info, SubagentTask{}, 1, func(string) {})
 	if res.Status != string(subagentCanceled) {
