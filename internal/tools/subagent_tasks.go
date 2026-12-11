@@ -8,9 +8,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
-const maxSessionSubagents = 20
+const (
+	maxSessionSubagents = 20
+	maxSubagentWait     = 86400
+)
 
 type subagentState string
 
@@ -158,6 +162,70 @@ func (s *Subagents) run(ctx context.Context, run SubagentFunc, info *subagentTas
 		return canceledReport()
 	}
 	return reportFor(answer, err)
+}
+
+func (s *Subagents) waitFor(ctx context.Context, taskCtx context.Context, run SubagentFunc, info *subagentTaskInfo, task SubagentTask, concurrency int, progress func(string), limit time.Duration) (subagentReport, SubagentTaskInfo, bool) {
+	gate := &progressGate{}
+	done := make(chan subagentReport, 1)
+	go func() {
+		done <- s.run(taskCtx, run, info, task, concurrency, func(text string) { gate.send(progress, text) })
+	}()
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case report := <-done:
+		return report, SubagentTaskInfo{}, false
+	case <-ctx.Done():
+		gate.close()
+		s.stop(info)
+		return <-done, SubagentTaskInfo{}, false
+	case <-timer.C:
+		gate.close()
+		if pending, ok := s.detach(info); ok {
+			return subagentReport{}, pending, true
+		}
+		return <-done, SubagentTaskInfo{}, false
+	}
+}
+
+func (s *Subagents) stop(info *subagentTaskInfo) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !info.settled {
+		info.stop()
+	}
+}
+
+func (s *Subagents) detach(info *subagentTaskInfo) (SubagentTaskInfo, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if info.settled || info.canceled || s.live[info.id] != info {
+		return SubagentTaskInfo{}, false
+	}
+	info.background = true
+	return info.info(), true
+}
+
+type progressGate struct {
+	mu     sync.Mutex
+	closed bool
+}
+
+func (g *progressGate) close() {
+	g.mu.Lock()
+	g.closed = true
+	g.mu.Unlock()
+}
+
+func (g *progressGate) send(progress func(string), text string) {
+	if progress == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.closed {
+		progress(text)
+	}
 }
 
 func canceledReport() subagentReport {

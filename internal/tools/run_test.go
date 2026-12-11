@@ -955,7 +955,7 @@ func TestSubagentProfileMenu(t *testing.T) {
 	t.Parallel()
 	menu := []config.SubagentChoice{{Name: "fast", Model: "m-fast", UseFor: "search"}, {Name: "deep", Model: "m-deep", Effort: "high"}}
 	sub := Subagent(menu)
-	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect, kind, refs, background})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
+	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect, kind, refs, background, wait})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
 		t.Errorf("doc:\n%s", sub.Code.Doc)
 	}
 	k := newCellKit(t, sub)

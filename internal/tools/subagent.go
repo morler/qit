@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/paul-nameless/qit/internal/config"
 )
@@ -21,6 +22,7 @@ type subagentArgs struct {
 	Kind       SubagentKind  `json:"kind"`
 	Refs       []subagentRef `json:"refs"`
 	Background bool          `json:"background"`
+	Wait       int           `json:"wait"`
 }
 
 type SubagentKind string
@@ -64,7 +66,7 @@ func subagentMenu(choices []config.SubagentChoice) string {
 }
 
 func subagentDoc(choices []config.SubagentChoice) string {
-	return "subagent(prompt, {profile, effort, inspect, kind, refs, background}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session. Subagents have no time limit of their own and can be canceled by the parent. By default, wait for the result (id is the inner call ID); the run timeout pauses while waiting. With background: true, return {id, status: \"queued\"} on acceptance, without waiting for a slot or model output. That numeric task ID works with subagent_status and subagent_cancel in later runs and turns of this session. A background task sends one notice with its id and status. kind describes the task; it does not change execution. profile defaults to the first one below, effort to the profile's own. Terminal statuses: completed, no_report, canceled, failed. Completed means a final report, not acceptance. No partial reports. Bad arguments, denied calls and quota exhaustion reject. Put known task evidence paths and line ranges in refs: [{path, offset?, limit?}]; omit refs if none are known. Pass only workdir-relative paths suitable for the child model, never file content; the child must read them itself.\n  Profiles:\n" + subagentMenu(choices)
+	return "subagent(prompt, {profile, effort, inspect, kind, refs, background, wait}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session; subagents have no time limit and are cancelable by the parent. By default it waits for the result (id is the inner call ID; the run timeout pauses). background: true returns {id, status: \"queued\"} at once, without a slot or model output. wait: N (seconds from dispatch, queueing included; 0 = no limit) returns {id, status} after N with the task still running like background: true; a report that arrives sooner is returned as usual; rejects background: true. Task IDs work with subagent_status and subagent_cancel across turns; a task that outlives the call sends one notice with its id and status. kind labels the task; it does not change execution. profile defaults to the first, effort to its own. Completed means a final report, not acceptance; no partial reports. Bad arguments, denied calls and quota exhaustion reject. refs lists known evidence paths and line ranges: [{path, offset?, limit?}]. Pass workdir-relative paths only, never file content; the child reads them.\n  Profiles:\n" + subagentMenu(choices)
 }
 
 func Subagent(choices []config.SubagentChoice) *Function {
@@ -79,7 +81,7 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			Name:     "subagent",
 			Params:   []string{"prompt"},
 			Required: 1,
-			Options:  []string{"profile", "effort", "inspect", "kind", "refs", "background"},
+			Options:  []string{"profile", "effort", "inspect", "kind", "refs", "background", "wait"},
 			Doc:      subagentDoc(choices),
 		},
 		Label: func(env *Env, in json.RawMessage) string {
@@ -109,6 +111,12 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			if !a.Kind.valid() {
 				return errResult("unknown kind %q: use one of %s, %s, %s", a.Kind, SubagentExplore, SubagentReview, SubagentImplement)
 			}
+			if a.Wait < 0 || a.Wait > maxSubagentWait {
+				return errResult("wait must be between 0 and %d seconds", maxSubagentWait)
+			}
+			if a.Wait > 0 && a.Background {
+				return errResult("wait applies only to synchronous dispatch; drop background: true")
+			}
 			refsNote, err := subagentRefsNote(env.Cwd, a.Refs)
 			if err != nil {
 				return errResult("%v", err)
@@ -122,8 +130,9 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			callID, _ := callFrom(ctx)
 			task := subagentTask(choices[i], a)
 			task.RefsNote = refsNote
+			detached := a.Wait > 0
 			parent, run := ctx, env.Subagent
-			if a.Background {
+			if a.Background || detached {
 				parent = context.Background()
 				if env.BackgroundSubagent != nil {
 					run = env.BackgroundSubagent()
@@ -138,6 +147,15 @@ func Subagent(choices []config.SubagentChoice) *Function {
 				res := subagentTaskResult(SubagentTaskInfo{ID: info.id, Status: string(subagentQueued)})
 				res.subagentDispatch = true
 				return res
+			}
+			if detached {
+				report, pending, ok := env.Subagents.waitFor(ctx, taskCtx, run, info, task, choices[i].Concurrency, progress, time.Duration(a.Wait)*time.Second)
+				if ok {
+					res := subagentTaskResult(pending)
+					res.subagentDispatch = true
+					return res
+				}
+				return structuredResult(report, callID)
 			}
 			report := env.Subagents.run(taskCtx, run, info, task, choices[i].Concurrency, progress)
 			return structuredResult(report, callID)
