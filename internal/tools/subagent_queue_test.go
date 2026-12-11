@@ -87,18 +87,15 @@ func TestSubagentQueueCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s := NewSubagents()
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	taskCtx, info := s.newTask(ctx, "run.1", "fast")
 	env := &Env{Subagents: s, Subagent: func(context.Context, SubagentTask, func(string), func(string)) (string, error) {
 		t.Error("canceled child launched")
 		return "unexpected", nil
 	}}
 	s.slotsFor("fast", 1).ch <- struct{}{}
-	res := s.run(ctx, env, info, SubagentTask{}, "fast", 1, func(string) { cancel() })
-	if !strings.Contains(string(res.Value), `"status":"canceled"`) {
-		t.Fatalf("result %s", res.Value)
+	res := s.run(taskCtx, env.Subagent, info, SubagentTask{}, 1, func(string) { cancel() })
+	if res.Status != string(subagentCanceled) {
+		t.Fatalf("result %+v", res)
 	}
 	if held := len(s.slotsFor("fast", 1).ch); held != 1 {
 		t.Fatalf("slots held %d after cancel", held)

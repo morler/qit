@@ -279,3 +279,26 @@ func TestSubagentEnvCarriesParentSession(t *testing.T) {
 		t.Errorf("env lacks the subagent markers: %q", env[len(env)-3:])
 	}
 }
+
+func TestBackgroundSubagentKeepsDispatchSettings(t *testing.T) {
+	t.Parallel()
+	mode, parent := config.ModeReadOnly, "old-session"
+	r := &SubagentRunner{
+		Exe: "/bin/sh", Profile: "original",
+		Mode: func() config.Mode { return mode }, SessionID: func() string { return parent },
+		Access: config.Access{ReadOnlyAllow: []string{"original"}},
+	}
+	worker := r.backgroundRunner()
+	r.Profile, mode, parent = "new-profile", config.ModeYolo, "new-session"
+	r.Access.ReadOnlyAllow = []string{"different"}
+	cmd, err := worker.command(context.Background(), tools.SubagentTask{Prompt: "x", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(cmd.Args, "-read-only") || !slices.Contains(cmd.Args, "original") || !slices.Contains(cmd.Env, ParentSessionEnv+"=old-session") {
+		t.Fatalf("queued background task lost its dispatch settings: %v", cmd.Args)
+	}
+	if !reflect.DeepEqual(worker.Access.ReadOnlyAllow, []string{"original"}) {
+		t.Fatal("queued background task lost its access policy")
+	}
+}

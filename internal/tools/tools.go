@@ -25,17 +25,18 @@ import (
 )
 
 type Result struct {
-	Text      string
-	IsError   bool
-	Images    []llm.Block
-	Summary   string
-	Value     json.RawMessage
-	JS        func(vm *jsvm.VM) jsvm.Value
-	Denied    bool
-	Calls     []llm.InnerCall
-	raw       string
-	logOutput string
-	BuildLog  bool
+	Text             string
+	IsError          bool
+	Images           []llm.Block
+	Summary          string
+	Value            json.RawMessage
+	JS               func(vm *jsvm.VM) jsvm.Value
+	Denied           bool
+	Calls            []llm.InnerCall
+	raw              string
+	subagentDispatch bool
+	logOutput        string
+	BuildLog         bool
 }
 
 func errResult(format string, a ...any) Result {
@@ -106,28 +107,29 @@ const (
 )
 
 type Env struct {
-	Cwd         string
-	Mode        func() config.Mode
-	Scratch     func() string
-	Writable    []string
-	Allow       []string
-	BashTimeout int
-	SpillDir    string
-	Subagent    SubagentFunc
-	Subagents   *Subagents
-	Activity    func(kind, text string)
-	Jobs        *Jobs
-	PreHook     Hook
-	PostHook    PostHook
-	evidence    atomic.Bool
-	repMu       sync.Mutex
-	repeats     map[string]int
-	wfMu        sync.Mutex
-	wf          []wfItem
-	files       fileTimes
-	gitOnce     sync.Once
-	git         []string
-	dotGit      string
+	Cwd                string
+	Mode               func() config.Mode
+	Scratch            func() string
+	Writable           []string
+	Allow              []string
+	BashTimeout        int
+	SpillDir           string
+	Subagent           SubagentFunc
+	BackgroundSubagent func() SubagentFunc
+	Subagents          *Subagents
+	Activity           func(kind, text string)
+	Jobs               *Jobs
+	PreHook            Hook
+	PostHook           PostHook
+	evidence           atomic.Bool
+	repMu              sync.Mutex
+	repeats            map[string]int
+	wfMu               sync.Mutex
+	wf                 []wfItem
+	files              fileTimes
+	gitOnce            sync.Once
+	git                []string
+	dotGit             string
 }
 
 func (e *Env) mode() config.Mode {

@@ -10,25 +10,6 @@ import (
 	"github.com/paul-nameless/qit/internal/config"
 )
 
-func cancelTask(s *Subagents, id int) error {
-	s.mu.Lock()
-	info, ok := s.live[id]
-	if !ok {
-		s.mu.Unlock()
-		return fmt.Errorf("no subagent task %d", id)
-	}
-	if info.settled {
-		s.mu.Unlock()
-		return fmt.Errorf("subagent task %d already finished: %s", id, info.status)
-	}
-	info.canceled = true
-	if info.cancel != nil {
-		info.cancel()
-	}
-	s.mu.Unlock()
-	return nil
-}
-
 func taskStatus(s *Subagents, id int) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -38,10 +19,6 @@ func taskStatus(s *Subagents, id int) string {
 	return ""
 }
 
-func statusIn(res Result, st string) bool {
-	return strings.Contains(string(res.Value), fmt.Sprintf("\"status\":%q", st))
-}
-
 func TestSubagentTaskIDsAndStates(t *testing.T) {
 	t.Parallel()
 	s := NewSubagents()
@@ -49,16 +26,13 @@ func TestSubagentTaskIDsAndStates(t *testing.T) {
 		child("child-1")
 		return "answer", nil
 	}}
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, info := s.newTask(context.Background(), "run.1", "fast")
 	if info.status != subagentQueued || info.running || info.callID != "run.1" {
 		t.Fatalf("fresh task %+v", info.info())
 	}
-	res := s.run(context.Background(), env, info, SubagentTask{}, "fast", 0, nil)
-	if !statusIn(res, string(subagentDone)) || statusIn(res, string(subagentCanceled)) {
-		t.Fatalf("result %s", res.Value)
+	res := s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
+	if res.Status != string(subagentDone) {
+		t.Fatalf("result %+v", res)
 	}
 	if st := taskStatus(s, info.id); st != string(subagentDone) {
 		t.Fatalf("status %q", st)
@@ -73,11 +47,11 @@ func TestSubagentQuotaExhausted(t *testing.T) {
 	t.Parallel()
 	s := NewSubagents()
 	for range maxSessionSubagents {
-		if _, err := s.reserve("run.1"); err != nil {
+		if err := s.reserve(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.reserve("run.2"); !strings.Contains(err.Error(), "session quota exhausted") {
+	if err := s.reserve(); !strings.Contains(err.Error(), "session quota exhausted") {
 		t.Fatalf("quota error %v", err)
 	}
 }
@@ -88,13 +62,10 @@ func TestSubagentStartupFailureSettlesFailed(t *testing.T) {
 	env := &Env{Subagents: s, Subagent: func(context.Context, SubagentTask, func(string), func(string)) (string, error) {
 		return "", fmt.Errorf("child launch failed")
 	}}
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res := s.run(context.Background(), env, info, SubagentTask{}, "fast", 0, nil)
-	if !statusIn(res, string(subagentFailed)) {
-		t.Fatalf("result %s", res.Value)
+	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	res := s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
+	if res.Status != string(subagentFailed) {
+		t.Fatalf("result %+v", res)
 	}
 	if st := taskStatus(s, info.id); st != string(subagentFailed) {
 		t.Fatalf("status %q", st)
@@ -114,19 +85,16 @@ func TestSubagentCancelRace(t *testing.T) {
 		<-ctx.Done()
 		return "", ctx.Err()
 	}}
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	res := s.run(ctx, env, info, SubagentTask{}, "fast", 0, nil)
-	if !statusIn(res, string(subagentCanceled)) {
-		t.Fatalf("result %s", res.Value)
+	taskCtx, info := s.newTask(ctx, "run.1", "fast")
+	res := s.run(taskCtx, env.Subagent, info, SubagentTask{}, 0, nil)
+	if res.Status != string(subagentCanceled) {
+		t.Fatalf("result %+v", res)
 	}
 	if st := taskStatus(s, info.id); st != string(subagentCanceled) {
 		t.Fatalf("status %q", st)
 	}
-	if err := cancelTask(s, info.id); err == nil {
-		t.Fatal("cancelling a settled task should error")
+	if task, err := s.Cancel(context.Background(), info.id); err != nil || task.Status != string(subagentCanceled) {
+		t.Fatalf("late cancel: %+v, %v", task, err)
 	}
 	if st := taskStatus(s, info.id); st != string(subagentCanceled) {
 		t.Fatalf("late cancel changed status to %q", st)
@@ -139,25 +107,18 @@ func TestSubagentKillAllRejectsLateUpdates(t *testing.T) {
 	env := &Env{Subagents: s, Subagent: func(_ context.Context, _ SubagentTask, _ func(string), _ func(string)) (string, error) {
 		return "late", nil
 	}}
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	go s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
 	s.Reset(5)
-	s.KillAll()
-	if st := taskStatus(s, info.id); st != "" {
-		t.Fatalf("task survived reset: %q", st)
+	_, next := s.newTask(context.Background(), "run.1", "fast")
+	s.bindChild(info, "late-child")
+	if _, ok := s.Task(info.id); ok {
+		t.Fatal("old task survived reset")
 	}
-	if task, ok := s.Task(info.id); ok {
-		t.Fatalf("task still visible: %+v", task)
+	if task, ok := s.Task(next.id); !ok || task.ChildID != "" {
+		t.Fatalf("late update reached new task: %+v", task)
 	}
-	res := s.run(context.Background(), env, info, SubagentTask{}, "fast", 0, nil)
-	if !statusIn(res, string(subagentCanceled)) {
-		t.Fatalf("late run result %s", res.Value)
-	}
-	if st := taskStatus(s, info.id); st != "" {
-		t.Fatalf("late run restored the task: %q", st)
-	}
+	s.finish(next, canceledReport())
 }
 
 func TestSubagentConcurrentKillAllRace(t *testing.T) {
@@ -169,19 +130,12 @@ func TestSubagentConcurrentKillAllRace(t *testing.T) {
 			return "", ctx.Err()
 		}}
 		var wg sync.WaitGroup
-		infos := make([]*subagentTaskInfo, 8)
-		for i := range infos {
-			info, err := s.reserve(fmt.Sprintf("run.%d", i))
-			if err != nil {
-				t.Fatal(err)
-			}
-			infos[i] = info
-		}
-		for _, info := range infos {
+		for i := range 8 {
+			ctx, info := s.newTask(context.Background(), fmt.Sprintf("run.%d", i), "fast")
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				s.run(context.Background(), env, info, SubagentTask{}, "fast", 0, nil)
+				s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
 			}()
 		}
 		wg.Add(1)
@@ -209,14 +163,11 @@ func TestSubagentKillAllWaitsForRunningTask(t *testing.T) {
 		<-ctx.Done()
 		return "", ctx.Err()
 	}}
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx, info := s.newTask(context.Background(), "run.1", "fast")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		s.run(context.Background(), env, info, SubagentTask{}, "fast", 0, nil)
+		s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
 	}()
 	<-started
 	s.KillAll()
@@ -224,22 +175,17 @@ func TestSubagentKillAllWaitsForRunningTask(t *testing.T) {
 	if task, ok := s.Task(info.id); !ok || task.Status != string(subagentCanceled) {
 		t.Fatalf("task not canceled: %+v", task)
 	}
-	if err := cancelTask(s, info.id); err == nil {
-		t.Fatal("double cancel should error")
+	if task, err := s.Cancel(context.Background(), info.id); err != nil || task.Status != string(subagentCanceled) {
+		t.Fatalf("late cancel: %+v, %v", task, err)
 	}
 }
 
 func TestSubagentBindChildBindsOnce(t *testing.T) {
 	t.Parallel()
 	s := NewSubagents()
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.bindChild("run.1", "child-1")
-	s.bindChild("run.1", "child-2")
-	s.bindChild("run.2", "child-3")
-	s.bindChild("", "child-4")
+	_, info := s.newTask(context.Background(), "run.1", "fast")
+	s.bindChild(info, "child-1")
+	s.bindChild(info, "child-2")
 	if info.child != "child-1" {
 		t.Fatalf("child %q", info.child)
 	}
@@ -248,13 +194,13 @@ func TestSubagentBindChildBindsOnce(t *testing.T) {
 func TestSubagentSlotsUnlimitedWithoutLimit(t *testing.T) {
 	t.Parallel()
 	s := NewSubagents()
-	for _, n := range []int{0, cellParallel, cellParallel + 1} {
+	for _, n := range []int{0, maxSessionSubagents, maxSessionSubagents + 1} {
 		if p := s.slotsFor("fast", n); p == nil || p.ch != nil {
 			t.Fatalf("concurrency %d created a limiter: %+v", n, p)
 		}
 	}
-	p := s.slotsFor("fast", 2)
-	if p == nil || p.ch == nil || cap(p.ch) != 2 {
+	p := s.slotsFor("fast", cellParallel)
+	if p == nil || p.ch == nil || cap(p.ch) != cellParallel {
 		t.Fatalf("limiter %+v", p)
 	}
 	if q := s.slotsFor("fast", 3); q == p {
@@ -269,20 +215,17 @@ func TestSubagentCancelBeforeStart(t *testing.T) {
 		t.Error("canceled child launched")
 		return "unexpected", nil
 	}}
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	info.canceled = true
-	res := s.run(context.Background(), env, info, SubagentTask{}, "fast", 0, nil)
-	if !statusIn(res, string(subagentCanceled)) {
-		t.Fatalf("result %s", res.Value)
+	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	info.stop()
+	res := s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
+	if res.Status != string(subagentCanceled) {
+		t.Fatalf("result %+v", res)
 	}
 	if st := taskStatus(s, info.id); st != string(subagentCanceled) {
 		t.Fatalf("status %q", st)
 	}
-	if err := cancelTask(s, info.id); err == nil {
-		t.Fatal("cancelling a settled task should error")
+	if task, err := s.Cancel(context.Background(), info.id); err != nil || task.Status != string(subagentCanceled) {
+		t.Fatalf("late cancel: %+v, %v", task, err)
 	}
 }
 
@@ -294,14 +237,11 @@ func TestSubagentCanceledBeforeSlotAcquire(t *testing.T) {
 		t.Error("canceled child launched")
 		return "unexpected", nil
 	}}
-	info, err := s.reserve("run.1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	info.canceled = true
-	res := s.run(context.Background(), env, info, SubagentTask{}, "fast", 1, func(string) {})
-	if !statusIn(res, string(subagentCanceled)) {
-		t.Fatalf("result %s", res.Value)
+	ctx, info := s.newTask(context.Background(), "run.1", "fast")
+	info.stop()
+	res := s.run(ctx, env.Subagent, info, SubagentTask{}, 1, func(string) {})
+	if res.Status != string(subagentCanceled) {
+		t.Fatalf("result %+v", res)
 	}
 	if held := len(s.slotsFor("fast", 1).ch); held != 1 {
 		t.Fatalf("slots held %d", held)

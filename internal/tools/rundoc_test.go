@@ -3,6 +3,8 @@ package tools
 import (
 	"strings"
 	"testing"
+
+	"github.com/paul-nameless/qit/internal/config"
 )
 
 func TestRunDescriptionReservedNames(t *testing.T) {
@@ -14,6 +16,10 @@ func TestRunDescriptionReservedNames(t *testing.T) {
 	}
 	wk := newCellKit(t, Workflow())
 	if desc := wk.run.Def.Description; !strings.Contains(desc, "jobs, tick, workflow and sleep") {
+		t.Errorf("reserved names:\n%s", desc)
+	}
+	sk := newCellKit(t, Subagent(config.Config{Model: "m"}.SubagentChoices()), SubagentStatus(), SubagentCancel())
+	if desc := sk.run.Def.Description; !strings.Contains(desc, "jobs, tick, subagent, subagent_status, subagent_cancel and sleep") {
 		t.Errorf("reserved names:\n%s", desc)
 	}
 }

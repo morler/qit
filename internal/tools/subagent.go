@@ -14,12 +14,13 @@ import (
 )
 
 type subagentArgs struct {
-	Prompt  string        `json:"prompt"`
-	Profile string        `json:"profile"`
-	Effort  string        `json:"effort"`
-	Inspect bool          `json:"inspect"`
-	Kind    SubagentKind  `json:"kind"`
-	Refs    []subagentRef `json:"refs"`
+	Prompt     string        `json:"prompt"`
+	Profile    string        `json:"profile"`
+	Effort     string        `json:"effort"`
+	Inspect    bool          `json:"inspect"`
+	Kind       SubagentKind  `json:"kind"`
+	Refs       []subagentRef `json:"refs"`
+	Background bool          `json:"background"`
 }
 
 type SubagentKind string
@@ -41,7 +42,7 @@ func (k SubagentKind) valid() bool {
 
 var ErrSubagentNoReport = errors.New("subagent returned no final report")
 
-const subagentIntro = "run independent work in a fresh agent and get only its final answer. In the prompt, state the goal, scope and exclusions, key paths or line ranges, and acceptance checks; do not forward the parent transcript. Ask for a short report: explore = findings, evidence, unknowns; review = issues, locations, impact; implement = changes, checks actually run, blockers. Ask it to report ambiguities that would require changing the plan or expanding scope instead of proceeding. Run independent calls in parallel with Promise.allSettled so one failure does not hide other reports."
+const subagentIntro = "delegate independent work to a fresh agent. Give it a goal, scope and exclusions, relevant paths and acceptance checks, not the parent transcript. Ask for a short report: explore = findings, evidence, unknowns; review = issues, locations, impact; implement = changes, checks run, blockers. Ask it to flag ambiguities before changing the plan or scope. Run independent calls with Promise.allSettled."
 
 const selfUseFor = "runs the current profile at its default effort"
 
@@ -63,7 +64,7 @@ func subagentMenu(choices []config.SubagentChoice) string {
 }
 
 func subagentDoc(choices []config.SubagentChoice) string {
-	return "subagent(prompt, {profile, effort, inspect, kind, refs}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session. Subagents have no time limit of their own and can be canceled by the parent. The run timeout pauses while subagents run. kind describes the task; it does not change execution. profile defaults to the first one below, effort to the profile's own. Check status before using report: completed, no_report, canceled, or failed. Completed means a final report, not acceptance. No partial reports. Bad arguments, denied calls and quota exhaustion reject. Put known task evidence paths and line ranges in refs: [{path, offset?, limit?}]; omit refs if none are known. Pass only workdir-relative paths suitable for the child model, never file content; the child must read them itself.\n  Profiles:\n" + subagentMenu(choices)
+	return "subagent(prompt, {profile, effort, inspect, kind, refs, background}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session. Subagents have no time limit of their own and can be canceled by the parent. By default, wait for the result (id is the inner call ID); the run timeout pauses while waiting. With background: true, return {id, status: \"queued\"} on acceptance, without waiting for a slot or model output. That numeric task ID works with subagent_status and subagent_cancel in later runs and turns of this session. kind describes the task; it does not change execution. profile defaults to the first one below, effort to the profile's own. Terminal statuses: completed, no_report, canceled, failed. Completed means a final report, not acceptance. No partial reports. Bad arguments, denied calls and quota exhaustion reject. Put known task evidence paths and line ranges in refs: [{path, offset?, limit?}]; omit refs if none are known. Pass only workdir-relative paths suitable for the child model, never file content; the child must read them itself.\n  Profiles:\n" + subagentMenu(choices)
 }
 
 func Subagent(choices []config.SubagentChoice) *Function {
@@ -78,7 +79,7 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			Name:     "subagent",
 			Params:   []string{"prompt"},
 			Required: 1,
-			Options:  []string{"profile", "effort", "inspect", "kind", "refs"},
+			Options:  []string{"profile", "effort", "inspect", "kind", "refs", "background"},
 			Doc:      subagentDoc(choices),
 		},
 		Label: func(env *Env, in json.RawMessage) string {
@@ -112,15 +113,77 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			if err != nil {
 				return errResult("%v", err)
 			}
-			info := subagentInfo(ctx)
-			if info == nil {
+			if env.Subagents == nil {
 				return errResult("subagent tasks are not available in this process")
 			}
+			if ctx.Err() != nil {
+				return errResult("interrupted by user")
+			}
+			callID, _ := callFrom(ctx)
 			task := subagentTask(choices[i], a)
 			task.RefsNote = refsNote
-			return env.Subagents.run(ctx, env, info, task, names[i], choices[i].Concurrency, progress)
+			parent, run := ctx, env.Subagent
+			if a.Background {
+				parent = context.Background()
+				if env.BackgroundSubagent != nil {
+					run = env.BackgroundSubagent()
+				}
+			}
+			taskCtx, info := env.Subagents.newTask(parent, callID, names[i])
+			if info == nil {
+				return errResult("subagent tasks are shutting down or the call was interrupted")
+			}
+			if a.Background {
+				go env.Subagents.run(taskCtx, run, info, task, choices[i].Concurrency, nil)
+				res := subagentTaskResult(SubagentTaskInfo{ID: info.id, Status: string(subagentQueued)})
+				res.subagentDispatch = true
+				return res
+			}
+			report := env.Subagents.run(taskCtx, run, info, task, choices[i].Concurrency, progress)
+			return structuredResult(report, callID)
 		},
 	}
+}
+
+func SubagentStatus() *Function {
+	return subagentControl("subagent_status", "subagent_status(id) → {id, status, child_session_id?, report?, error?} — look up a numeric task ID in this session. Status is queued, running, completed, no_report, canceled, or failed. Only completed has a final report; unknown IDs reject.", func(s *Subagents, _ context.Context, id int) (SubagentTaskInfo, error) {
+		return s.lookup(id)
+	})
+}
+
+func SubagentCancel() *Function {
+	return subagentControl("subagent_cancel", "subagent_cancel(id) → same shape as subagent_status — cancel a queued or running task and wait for it to stop. Already finished tasks keep their result; unknown IDs reject.", (*Subagents).Cancel)
+}
+
+func subagentControl(name, doc string, control func(*Subagents, context.Context, int) (SubagentTaskInfo, error)) *Function {
+	return &Function{
+		Name: name,
+		Code: CodeSpec{Name: name, Params: []string{"id"}, Required: 1, Doc: doc},
+		Run: func(ctx context.Context, env *Env, in json.RawMessage, _ func(string)) Result {
+			a, err := decode[struct {
+				ID int `json:"id"`
+			}](in)
+			if err != nil {
+				return errResult("%v", err)
+			}
+			if env.Subagents == nil {
+				return errResult("subagent tasks are not available in this process")
+			}
+			info, err := control(env.Subagents, ctx, a.ID)
+			if err != nil {
+				return errResult("%v", err)
+			}
+			return subagentTaskResult(info)
+		},
+	}
+}
+
+func subagentTaskResult(info SubagentTaskInfo) Result {
+	data, err := json.Marshal(info)
+	if err != nil {
+		return errResult("encode subagent task: %v", err)
+	}
+	return Result{Text: string(data), Value: data, Summary: fmt.Sprintf("task %d · %s", info.ID, info.Status)}
 }
 
 func subagentTask(c config.SubagentChoice, a subagentArgs) SubagentTask {

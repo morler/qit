@@ -317,12 +317,10 @@ func (c *cell) runTool(id int, t *Function, input json.RawMessage) outcome {
 	ctx := withCall(c.ctx, innerID, c.ui)
 	if t.Name == "subagent" {
 		if c.env.Subagents != nil {
-			info, err := c.env.Subagents.reserve(innerID)
-			if err != nil {
+			if err := c.env.Subagents.reserve(); err != nil {
 				o.res = errResult("%v", err)
 				return o
 			}
-			ctx = context.WithValue(ctx, subagentInfoKey, info)
 		}
 	} else {
 		if err := takeSlot(ctx, c.sem); err != nil {
@@ -495,11 +493,11 @@ func (c *cell) record(o outcome, p *pendingCall) {
 
 func (c *cell) keepAnswer(o outcome) {
 	if o.record.Tool == "subagent" && !o.res.IsError {
-		text := o.res.Text
 		if report, err := decode[subagentReport](o.res.Value); err == nil && report.Status == "completed" && report.Report != "" {
-			text = report.Report
+			c.answers = append(c.answers, answer{mark: len(c.marks) - 1, text: report.Report})
+		} else if !o.res.subagentDispatch {
+			c.answers = append(c.answers, answer{mark: len(c.marks) - 1, text: o.res.Text})
 		}
-		c.answers = append(c.answers, answer{mark: len(c.marks) - 1, text: text})
 	}
 }
 

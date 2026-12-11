@@ -30,16 +30,17 @@ type Display interface {
 type StopHook func(ctx context.Context, lastText string, active bool) (cont bool, reason string)
 
 type Options struct {
-	Config         config.Config
-	Cwd            string
-	Provider       llm.Provider
-	UI             Display
-	Headless       bool
-	Mode           config.Mode
-	Tool           *tools.Tool
-	Subagent       tools.SubagentFunc
-	ReportActivity bool
-	SpillDir       string
+	Config             config.Config
+	Cwd                string
+	Provider           llm.Provider
+	UI                 Display
+	Headless           bool
+	Mode               config.Mode
+	Tool               *tools.Tool
+	Subagent           tools.SubagentFunc
+	BackgroundSubagent func() tools.SubagentFunc
+	ReportActivity     bool
+	SpillDir           string
 }
 
 type Agent struct {
@@ -85,7 +86,7 @@ type conversation struct {
 func New(o Options) *Agent {
 	a := &Agent{cwd: o.Cwd, ui: o.UI, headless: o.Headless}
 	a.mode.Store(int32(o.Mode))
-	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, Subagents: tools.NewSubagents(), Jobs: tools.NewJobs()}
+	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, BackgroundSubagent: o.BackgroundSubagent, Subagents: tools.NewSubagents(), Jobs: tools.NewJobs()}
 	a.env = env
 	if o.ReportActivity {
 		a.env.Activity = a.recordActivity
@@ -173,7 +174,6 @@ func (a *Agent) Reset(s *session.Session) {
 	defer a.busy.Unlock()
 	a.env.Jobs.KillAll()
 	a.env.Subagents.Reset(0)
-	a.env.Subagents.KillAll()
 	a.resetVM(false)
 	a.setSession(s)
 	a.resetConversation(nil)
@@ -185,7 +185,6 @@ func (a *Agent) Load(s *session.Session, ld session.Loaded) {
 	defer a.busy.Unlock()
 	a.env.Jobs.KillAll()
 	a.env.Subagents.Reset(ld.SubagentCalls)
-	a.env.Subagents.KillAll()
 	a.resetVM(hasCells(ld.Messages))
 	a.setSession(s)
 	a.resetConversation(ld.Messages)

@@ -104,6 +104,7 @@ func run(o options) error {
 	defer a.Session().Close()
 	defer func() { agent.RemoveScratchIfEmpty(a.Session().ID) }()
 	defer a.Jobs().KillAll()
+	defer a.Subagents().KillAll()
 	skills, sys := agent.LoadPrompt(cwd, cfg, agent.ScratchDir(a.Session().ID))
 	a.SetSystem(sys)
 	hooks.Attach(a)
@@ -358,7 +359,8 @@ func buildAgent(cfg config.Config, o options, cwd string, p llm.Provider, displa
 		access := config.Access{ProjectWritable: cfg.ProjectWritable, ReadOnlyAllow: cfg.ReadOnlyAllow, HookFiles: agent.ExpandPaths(agent.ProjectRoots(cwd), cfg.HookFiles)}
 		runner = &agent.SubagentRunner{ConfigPath: o.configPath, Profile: cfg.Profile, Provider: cfg.Provider, SystemPromptFile: o.systemPromptFile, Cwd: cwd, MCP: cfg.MCP, Access: access}
 		opts.Subagent = runner.Run
-		funcs = append(funcs, tools.Subagent(cfg.SubagentChoices()))
+		opts.BackgroundSubagent = runner.Background
+		funcs = append(funcs, tools.Subagent(cfg.SubagentChoices()), tools.SubagentStatus(), tools.SubagentCancel())
 	}
 	funcs = append(funcs, extra...)
 	opts.Tool = tools.Run(funcs...)

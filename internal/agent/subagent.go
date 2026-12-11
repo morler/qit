@@ -42,6 +42,19 @@ type SubagentRunner struct {
 	Grace            time.Duration
 }
 
+func (r *SubagentRunner) Background() tools.SubagentFunc {
+	return r.backgroundRunner().Run
+}
+
+func (r *SubagentRunner) backgroundRunner() *SubagentRunner {
+	worker := *r
+	mode := r.Mode()
+	parent := r.SessionID()
+	worker.Mode = func() config.Mode { return mode }
+	worker.SessionID = func() string { return parent }
+	return &worker
+}
+
 func (r *SubagentRunner) Env() ([]string, error) {
 	servers, err := config.EncodeMCP(r.MCP)
 	if err != nil {
@@ -165,7 +178,7 @@ func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string), child 
 		if e.Type == session.TypeMeta && e.ID != "" && child != nil {
 			child(e.ID)
 		}
-		if e.Type == session.TypeActivity && e.Activity != nil {
+		if progress != nil && e.Type == session.TypeActivity && e.Activity != nil {
 			switch e.Activity.Kind {
 			case tools.ActivityWorkflow:
 				workflow = tools.OneLine(e.Activity.Text, 160)
@@ -193,11 +206,13 @@ func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string), child 
 			continue
 		}
 		calls := e.Message.ToolUses()
-		for _, call := range calls {
-			if workflow != "" && call.Name == tools.RunName {
-				progress(workflow)
-			} else {
-				progress(r.Label(call))
+		if progress != nil {
+			for _, call := range calls {
+				if workflow != "" && call.Name == tools.RunName {
+					progress(workflow)
+				} else {
+					progress(r.Label(call))
+				}
 			}
 		}
 		answer = strings.TrimSpace(e.Message.Text())
