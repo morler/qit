@@ -12,7 +12,9 @@ import (
 func TestCellRequiredArgs(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t, Subagent(config.Config{Model: "m"}.SubagentChoices()))
-	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) { return "ok", nil }
+	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string), _ func(string)) (string, error) {
+		return "ok", nil
+	}
 	k.file("out.txt", "keep\n")
 	res := k.wantErr(`const obj = {}; await write("out.txt", obj.typo)`, "ToolError: write: content is undefined\n    at cell.js:1:")
 	if len(res.Calls) != 0 {

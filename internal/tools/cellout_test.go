@@ -54,7 +54,7 @@ func TestCellFailureSavesSubagentAnswers(t *testing.T) {
 	k.second(300 * time.Millisecond)
 	failed := make(chan struct{})
 	var failOnce sync.Once
-	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
+	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string), _ func(string)) (string, error) {
 		switch task.Prompt {
 		case "fail":
 			return "", errors.New("api error 402")

@@ -21,7 +21,7 @@ func TestSubagentConcurrentSlots(t *testing.T) {
 			started := make(chan string, maxSessionSubagents)
 			queued := make(chan struct{}, maxSessionSubagents)
 			ui := &queueUI{queued: queued}
-			k.env.Subagent = func(ctx context.Context, task SubagentTask, _ func(string)) (string, error) {
+			k.env.Subagent = func(ctx context.Context, task SubagentTask, _ func(string), _ func(string)) (string, error) {
 				started <- task.Profile
 				if task.Profile == "fast" {
 					select {
@@ -86,14 +86,21 @@ func TestSubagentQueueCanceled(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	slots := make(chan struct{}, 1)
-	slots <- struct{}{}
-	env := &Env{Subagent: func(context.Context, SubagentTask, func(string)) (string, error) {
+	s := NewSubagents()
+	info, err := s.reserve("run.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := &Env{Subagents: s, Subagent: func(context.Context, SubagentTask, func(string), func(string)) (string, error) {
 		t.Error("canceled child launched")
 		return "unexpected", nil
 	}}
-	res := runSubagent(ctx, env, SubagentTask{}, slots, func(string) { cancel() })
-	if !strings.Contains(string(res.Value), `"status":"canceled"`) || len(slots) != 1 {
-		t.Fatalf("result %s, slots held %d", res.Value, len(slots))
+	s.slotsFor("fast", 1).ch <- struct{}{}
+	res := s.run(ctx, env, info, SubagentTask{}, "fast", 1, func(string) { cancel() })
+	if !strings.Contains(string(res.Value), `"status":"canceled"`) {
+		t.Fatalf("result %s", res.Value)
+	}
+	if held := len(s.slotsFor("fast", 1).ch); held != 1 {
+		t.Fatalf("slots held %d after cancel", held)
 	}
 }

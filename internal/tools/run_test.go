@@ -55,7 +55,7 @@ func TestRepeatCallNote(t *testing.T) {
 
 func newCellKit(t *testing.T, extra ...*Function) *cellKit {
 	k := &cellKit{t: t, dir: t.TempDir(), ctx: context.Background()}
-	k.env = &Env{Cwd: k.dir, SpillDir: t.TempDir()}
+	k.env = &Env{Cwd: k.dir, SpillDir: t.TempDir(), Subagents: NewSubagents()}
 	k.run = Run(append([]*Function{Read(), Write(), Edit(), Bash(), JobsFunc(), k.tickTool()}, extra...)...)
 	return k
 }
@@ -576,7 +576,9 @@ func TestCellInterruptThroughHostCalls(t *testing.T) {
 		`while (true) { try { await tick({toJSON() { while (true) {} }}) } catch (e) {} }`,
 		`subagent("quick"); while (true) {}`,
 	}
-	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) { return "ok", nil }
+	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string), _ func(string)) (string, error) {
+		return "ok", nil
+	}
 	for _, code := range cases {
 		done := make(chan Result, 1)
 		go func() { done <- k.cellCtx(context.Background(), code, 1) }()
@@ -677,7 +679,8 @@ func TestRunReplaceAndHint(t *testing.T) {
 	if res[1].Text != `unknown tool "nope"` {
 		t.Errorf("unknown hint: %q", res[1].Text)
 	}
-	res = r.Execute(context.Background(), &Env{Cwd: t.TempDir(), Subagent: func(context.Context, SubagentTask, func(string)) (string, error) { return "ok", nil }}, []llm.Block{
+	env := &Env{Cwd: t.TempDir(), Subagent: func(context.Context, SubagentTask, func(string), func(string)) (string, error) { return "ok", nil }, Subagents: NewSubagents()}
+	res = r.Execute(context.Background(), env, []llm.Block{
 		{ID: "3", Name: "subagent", Input: json.RawMessage(`{"prompt":"x"}`)},
 	}, nopUI{})
 	if !strings.Contains(res[0].Text, `await subagent("调研 ...")`) || !strings.Contains(res[0].Text, "returns a promise") {
@@ -689,7 +692,8 @@ func TestRunReplaceAndHint(t *testing.T) {
 	if !strings.Contains(res[0].Text, "subagents are not available in this process") || strings.Contains(res[0].Text, "JavaScript function") {
 		t.Errorf("subagent unavailable hint: %q", res[0].Text)
 	}
-	res = r.Execute(context.Background(), &Env{Cwd: t.TempDir(), Subagent: func(context.Context, SubagentTask, func(string)) (string, error) { return "ok", nil }}, []llm.Block{
+	env2 := &Env{Cwd: t.TempDir(), Subagent: func(context.Context, SubagentTask, func(string), func(string)) (string, error) { return "ok", nil }, Subagents: NewSubagents()}
+	res = r.Execute(context.Background(), env2, []llm.Block{
 		{ID: "5", Name: "subagent", Input: json.RawMessage(`{"prompt":"x"}`)},
 	}, nopUI{})
 	if !strings.Contains(res[0].Text, `await subagent("调研 ...")`) {
@@ -842,7 +846,7 @@ func TestCellSubagents(t *testing.T) {
 	k.second(300 * time.Millisecond)
 	var mu sync.Mutex
 	var tasks []SubagentTask
-	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
+	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string), _ func(string)) (string, error) {
 		mu.Lock()
 		tasks = append(tasks, task)
 		mu.Unlock()
@@ -875,7 +879,7 @@ func TestSubagentSessionQuota(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
 	var runs atomic.Int32
-	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
+	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string), _ func(string)) (string, error) {
 		runs.Add(1)
 		if task.Prompt == "fail" {
 			return "", fmt.Errorf("child failed")
@@ -910,7 +914,7 @@ func TestSubagentRejectsTimeoutOption(t *testing.T) {
 func TestSubagentKindOption(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
-	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
+	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string), _ func(string)) (string, error) {
 		return fmt.Sprint(task.Inspect), nil
 	}
 	k.want(`return (await subagent("x", {inspect: true})).report`, "true")
@@ -924,7 +928,7 @@ func TestSubagentKindOption(t *testing.T) {
 func TestSubagentRejectsUnknownEffort(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
-	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
+	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string), _ func(string)) (string, error) {
 		return "ran " + task.Effort, nil
 	}
 	if res := k.cell(`try { await subagent("x", {effort: "lots"}) } catch (e) { return e.message }`); !strings.HasPrefix(res.Text, "unknown effort \"lots\": use one of "+strings.Join(config.Efforts, ", ")+"\n") {
@@ -940,7 +944,7 @@ func TestSubagentSelfChoice(t *testing.T) {
 		t.Errorf("doc:\n%s", sub.Code.Doc)
 	}
 	k := newCellKit(t, sub)
-	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
+	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string), _ func(string)) (string, error) {
 		return task.Prompt + "/" + task.Model + "/" + task.Profile + "/" + task.Effort, nil
 	}
 	k.want(`return (await subagent("x", {effort: "low"})).report`, "x/main//low")
@@ -955,7 +959,7 @@ func TestSubagentProfileMenu(t *testing.T) {
 		t.Errorf("doc:\n%s", sub.Code.Doc)
 	}
 	k := newCellKit(t, sub)
-	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
+	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string), _ func(string)) (string, error) {
 		return "ran " + task.Profile, nil
 	}
 	if res := k.cell(`try { await subagent("x", {profile: "slow"}) } catch (e) { return e.message }`); !strings.HasPrefix(res.Text, `unknown profile "slow": use one of fast, deep`+"\n") {

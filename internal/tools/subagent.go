@@ -22,8 +22,6 @@ type subagentArgs struct {
 	Refs    []subagentRef `json:"refs"`
 }
 
-const maxSessionSubagents = 20
-
 type SubagentKind string
 
 const (
@@ -40,21 +38,6 @@ func (k SubagentKind) valid() bool {
 		return false
 	}
 }
-
-func (e *Env) ResetSubagentQuota(used int) {
-	e.subagentUsed.Store(int32(min(used, maxSessionSubagents)))
-}
-
-func (e *Env) admitSubagent() bool {
-	for used := e.subagentUsed.Load(); used < maxSessionSubagents; used = e.subagentUsed.Load() {
-		if e.subagentUsed.CompareAndSwap(used, used+1) {
-			return true
-		}
-	}
-	return false
-}
-
-const subagentSlotsKey ctxKey = 1
 
 var ErrSubagentNoReport = errors.New("subagent returned no final report")
 
@@ -85,12 +68,8 @@ func subagentDoc(choices []config.SubagentChoice) string {
 
 func Subagent(choices []config.SubagentChoice) *Function {
 	names := make([]string, len(choices))
-	slots := make([]chan struct{}, len(choices))
 	for i, c := range choices {
 		names[i] = c.Name
-		if c.Concurrency > 0 && c.Concurrency < cellParallel {
-			slots[i] = make(chan struct{}, c.Concurrency)
-		}
 	}
 	return &Function{
 		Name:      "subagent",
@@ -133,49 +112,14 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			if err != nil {
 				return errResult("%v", err)
 			}
+			info := subagentInfo(ctx)
+			if info == nil {
+				return errResult("subagent tasks are not available in this process")
+			}
 			task := subagentTask(choices[i], a)
 			task.RefsNote = refsNote
-			return runSubagent(ctx, env, task, slots[i], progress)
+			return env.Subagents.run(ctx, env, info, task, names[i], choices[i].Concurrency, progress)
 		},
-	}
-}
-
-func runSubagent(ctx context.Context, env *Env, task SubagentTask, slots chan struct{}, progress func(string)) Result {
-	queued := false
-	if slots != nil {
-		select {
-		case slots <- struct{}{}:
-		default:
-			queued = true
-			progress("queued: waiting for a profile slot")
-			if err := takeSlot(ctx, slots); err != nil {
-				return structuredSubagentResult(ctx, "", err)
-			}
-		}
-		defer func() { <-slots }()
-	}
-	if shared, ok := ctx.Value(subagentSlotsKey).(chan struct{}); ok {
-		if err := takeSlot(ctx, shared); err != nil {
-			return structuredSubagentResult(ctx, "", err)
-		}
-		defer func() { <-shared }()
-	}
-	if err := ctx.Err(); err != nil {
-		return structuredSubagentResult(ctx, "", err)
-	}
-	if queued {
-		progress("starting")
-	}
-	answer, err := env.Subagent(ctx, task, progress)
-	return structuredSubagentResult(ctx, answer, err)
-}
-
-func takeSlot(ctx context.Context, slots chan struct{}) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case slots <- struct{}{}:
-		return nil
 	}
 }
 

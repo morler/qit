@@ -15,7 +15,7 @@ func TestStructuredSubagentResults(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
 	gate := make(chan struct{})
-	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string)) (string, error) {
+	k.env.Subagent = func(ctx context.Context, task SubagentTask, progress func(string), _ func(string)) (string, error) {
 		progress("private progress")
 		switch task.Prompt {
 		case "slow":
@@ -80,7 +80,7 @@ func TestSubagentRefsValidation(t *testing.T) {
 	if err := os.Symlink(k.env.Cwd, filepath.Join(k.env.Cwd, "inside")); err != nil {
 		t.Fatal(err)
 	}
-	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
+	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string), _ func(string)) (string, error) {
 		return task.Prompt + "\n" + task.RefsNote, nil
 	}
 	for _, bad := range []struct{ refs, want string }{

@@ -46,7 +46,7 @@ func TestSubagentQuotaResumesAfterCompaction(t *testing.T) {
 	}
 	cfg := config.Config{Model: "m"}
 	tool := tools.Run(tools.Subagent(cfg.SubagentChoices()))
-	a := New(Options{Cwd: t.TempDir(), Config: cfg, Tool: tool, Subagent: func(context.Context, tools.SubagentTask, func(string)) (string, error) {
+	a := New(Options{Cwd: t.TempDir(), Config: cfg, Tool: tool, Subagent: func(context.Context, tools.SubagentTask, func(string), func(string)) (string, error) {
 		return "ok", nil
 	}})
 	call := func() llm.Block {
@@ -108,7 +108,7 @@ func TestSubagentReadsJSONEntries(t *testing.T) {
 	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{fakeChild(t, stream, "progress noise\n", 0)}}
 	r.Label = func(b llm.Block) string { return tools.Bash().Label(nil, b.Input) }
 	var progress []string
-	answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "count files", Model: "m"}, func(s string) { progress = append(progress, s) })
+	answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "count files", Model: "m"}, func(s string) { progress = append(progress, s) }, nil)
 	if err != nil || answer != "There are 2 files." {
 		t.Fatalf("answer %q err %v", answer, err)
 	}
@@ -140,7 +140,7 @@ func TestSubagentWorkflowProgress(t *testing.T) {
 	)
 	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{fakeChild(t, stream, "", 0)}}
 	var progress []string
-	answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "test", Model: "m"}, func(s string) { progress = append(progress, s) })
+	answer, err := r.Run(context.Background(), tools.SubagentTask{Prompt: "test", Model: "m"}, func(s string) { progress = append(progress, s) }, nil)
 	if err != nil || answer != "Final answer" {
 		t.Fatalf("answer %q err %v", answer, err)
 	}
@@ -161,16 +161,16 @@ func TestStructuredSubagentRequiresFinalReport(t *testing.T) {
 	child := fakeChild(t, output, "", 0)
 	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Label: func(b llm.Block) string { return b.Name }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{child}}
 	task := tools.SubagentTask{Prompt: "x", Model: "m"}
-	if answer, err := r.Run(context.Background(), task, progress); answer != "" || !errors.Is(err, tools.ErrSubagentNoReport) {
+	if answer, err := r.Run(context.Background(), task, progress, nil); answer != "" || !errors.Is(err, tools.ErrSubagentNoReport) {
 		t.Errorf("structured child without final report: %q %v", answer, err)
 	}
 	setChild(t, child, entryLines(t, session.Entry{Type: session.TypeMeta}), "", 0)
-	if answer, err := r.Run(context.Background(), task, progress); answer != "" || !errors.Is(err, tools.ErrSubagentNoReport) {
+	if answer, err := r.Run(context.Background(), task, progress, nil); answer != "" || !errors.Is(err, tools.ErrSubagentNoReport) {
 		t.Errorf("empty child report: %q %v", answer, err)
 	}
 	final := llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "report before failing"}}}
 	setChild(t, child, entryLines(t, session.Entry{Type: session.TypeMessage, Message: &final}), "qit: private child stderr", 1)
-	if answer, err := r.Run(context.Background(), task, progress); answer != "" || err == nil || strings.Contains(err.Error(), "private child stderr") {
+	if answer, err := r.Run(context.Background(), task, progress, nil); answer != "" || err == nil || strings.Contains(err.Error(), "private child stderr") {
 		t.Errorf("failed structured child included report or stderr: %q %v", answer, err)
 	}
 }
@@ -196,7 +196,7 @@ func TestSubagentCancelWithGrandchildHoldingStdout(t *testing.T) {
 		cancel()
 	}()
 	start := time.Now()
-	_, err := r.Run(ctx, tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {})
+	_, err := r.Run(ctx, tools.SubagentTask{Prompt: "x", Model: "m"}, func(string) {}, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err %v", err)
 	}
@@ -220,7 +220,7 @@ func TestSubagentHasNoTimeLimit(t *testing.T) {
 			r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{fakeChild(t, entryLines(t, entries...), "", 0)}}
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
-				answer, err := r.Run(t.Context(), tools.SubagentTask{}, func(string) { <-time.After(31 * time.Minute) })
+				answer, err := r.Run(t.Context(), tools.SubagentTask{}, func(string) { <-time.After(31 * time.Minute) }, nil)
 				if elapsed := time.Since(start); elapsed < 31*time.Minute || err != nil || answer != "answer" {
 					t.Fatalf("after %s: answer %q, error %v", elapsed, answer, err)
 				}
@@ -249,7 +249,7 @@ exec cat "$0.gate"
 	answer, err := r.Run(ctx, tools.SubagentTask{}, func(s string) {
 		pid, _ = strconv.Atoi(s)
 		cancel()
-	})
+	}, nil)
 	if answer != "" || !errors.Is(err, context.Canceled) || pid <= 0 {
 		t.Fatalf("answer %q, error %v, child PID %d", answer, err, pid)
 	}

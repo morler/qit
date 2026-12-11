@@ -94,7 +94,7 @@ func (r *SubagentRunner) Args(task tools.SubagentTask) []string {
 	return args
 }
 
-func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, progress func(string)) (string, error) {
+func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, progress func(string), child func(string)) (string, error) {
 	cmd, err := r.command(parent, task)
 	if err != nil {
 		return "", err
@@ -105,7 +105,7 @@ func (r *SubagentRunner) Run(parent context.Context, task tools.SubagentTask, pr
 		return "", err
 	}
 	read := make(chan entriesResult, 1)
-	go func() { read <- r.readEntries(stdout, progress) }()
+	go func() { read <- r.readEntries(stdout, progress, child) }()
 	waitErr := cmd.Wait()
 	out.Close()
 	res := <-read
@@ -154,13 +154,16 @@ func (r *SubagentRunner) grace() time.Duration {
 	return subagentGrace
 }
 
-func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string)) entriesResult {
+func (r *SubagentRunner) readEntries(rd io.Reader, progress func(string), child func(string)) entriesResult {
 	sc := session.NewScanner(rd, 1<<20)
 	answer, final, workflow := "", false, ""
 	for sc.Scan() {
 		var e session.Entry
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
 			continue
+		}
+		if e.Type == session.TypeMeta && e.ID != "" && child != nil {
+			child(e.ID)
 		}
 		if e.Type == session.TypeActivity && e.Activity != nil {
 			switch e.Activity.Kind {

@@ -316,11 +316,14 @@ func (c *cell) runTool(id int, t *Function, input json.RawMessage) outcome {
 	defer unlock()
 	ctx := withCall(c.ctx, innerID, c.ui)
 	if t.Name == "subagent" {
-		if !c.env.admitSubagent() {
-			o.res = errResult("subagent session quota exhausted (limit %d)", maxSessionSubagents)
-			return o
+		if c.env.Subagents != nil {
+			info, err := c.env.Subagents.reserve(innerID)
+			if err != nil {
+				o.res = errResult("%v", err)
+				return o
+			}
+			ctx = context.WithValue(ctx, subagentInfoKey, info)
 		}
-		ctx = context.WithValue(ctx, subagentSlotsKey, c.sem)
 	} else {
 		if err := takeSlot(ctx, c.sem); err != nil {
 			o.res = errResult("interrupted by user")
@@ -337,6 +340,15 @@ func (c *cell) runTool(id int, t *Function, input json.RawMessage) outcome {
 	c.ui.ToolDone(innerID, !o.res.IsError, DoneLine(label, o.res.Summary))
 	o.record = llm.InnerCall{Tool: t.Name, Label: label, OK: !o.res.IsError, Summary: o.res.Summary, Ms: time.Since(start).Milliseconds(), Input: recordInput(input)}
 	return o
+}
+
+func takeSlot(ctx context.Context, slots chan struct{}) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case slots <- struct{}{}:
+		return nil
+	}
 }
 
 func (c *cell) lockPath(t *Function, input json.RawMessage) func() {

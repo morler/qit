@@ -54,6 +54,7 @@ func (r *repl) settle(limit time.Duration) {
 
 func (r *repl) closeResources() {
 	r.agent.Jobs().KillAll()
+	r.agent.Subagents().KillAll()
 	if r.mcp != nil {
 		r.mcp.Close()
 	}

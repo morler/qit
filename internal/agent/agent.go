@@ -85,7 +85,8 @@ type conversation struct {
 func New(o Options) *Agent {
 	a := &Agent{cwd: o.Cwd, ui: o.UI, headless: o.Headless}
 	a.mode.Store(int32(o.Mode))
-	a.env = &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, Jobs: tools.NewJobs()}
+	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, Subagents: tools.NewSubagents(), Jobs: tools.NewJobs()}
+	a.env = env
 	if o.ReportActivity {
 		a.env.Activity = a.recordActivity
 	}
@@ -171,8 +172,9 @@ func (a *Agent) Reset(s *session.Session) {
 	a.busy.Lock()
 	defer a.busy.Unlock()
 	a.env.Jobs.KillAll()
+	a.env.Subagents.Reset(0)
+	a.env.Subagents.KillAll()
 	a.resetVM(false)
-	a.env.ResetSubagentQuota(0)
 	a.setSession(s)
 	a.resetConversation(nil)
 	a.SetContextTokens(0)
@@ -182,8 +184,9 @@ func (a *Agent) Load(s *session.Session, ld session.Loaded) {
 	a.busy.Lock()
 	defer a.busy.Unlock()
 	a.env.Jobs.KillAll()
+	a.env.Subagents.Reset(ld.SubagentCalls)
+	a.env.Subagents.KillAll()
 	a.resetVM(hasCells(ld.Messages))
-	a.env.ResetSubagentQuota(ld.SubagentCalls)
 	a.setSession(s)
 	a.resetConversation(ld.Messages)
 	a.restoreMode()
@@ -295,6 +298,8 @@ func (a *Agent) Queue(blocks []llm.Block) {
 }
 
 func (a *Agent) Jobs() *tools.Jobs { return a.env.Jobs }
+
+func (a *Agent) Subagents() *tools.Subagents { return a.env.Subagents }
 
 func (a *Agent) jobBlocks() []llm.Block {
 	var out []llm.Block

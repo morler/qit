@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -80,19 +79,8 @@ type subagentReport struct {
 	Error  string `json:"error,omitempty"`
 }
 
-func structuredSubagentResult(ctx context.Context, answer string, err error) Result {
-	id, _ := callFrom(ctx)
-	r := subagentReport{ID: id}
-	switch {
-	case errors.Is(err, ErrSubagentNoReport) || err == nil && strings.TrimSpace(answer) == "":
-		r.Status = "no_report"
-	case err == nil:
-		r.Status, r.Report = "completed", answer
-	case errors.Is(err, context.Canceled) || ctx.Err() != nil:
-		r.Status, r.Error = "canceled", "subagent canceled"
-	default:
-		r.Status, r.Error = "failed", "subagent execution failed; check the child session for details"
-	}
+func structuredResult(r subagentReport, id string) Result {
+	r.ID = id
 	data, marshalErr := json.Marshal(r)
 	if marshalErr != nil {
 		return errResult("encode subagent report: %v", marshalErr)
