@@ -90,8 +90,6 @@ func structuredSubagentResult(ctx context.Context, answer string, err error) Res
 		r.Status, r.Report = "completed", answer
 	case errors.Is(err, context.Canceled) || ctx.Err() != nil:
 		r.Status, r.Error = "canceled", "subagent canceled"
-	case errors.Is(err, context.DeadlineExceeded):
-		r.Status, r.Error = "timed_out", err.Error()
 	default:
 		r.Status, r.Error = "failed", "subagent execution failed; check the child session for details"
 	}

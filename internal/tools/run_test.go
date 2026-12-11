@@ -900,30 +900,23 @@ func TestSubagentSessionQuota(t *testing.T) {
 	}
 }
 
-func TestSubagentTimeoutOption(t *testing.T) {
+func TestSubagentRejectsTimeoutOption(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
-	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
-		return task.Timeout.String(), nil
-	}
-	k.want(`return (await subagent("x")).report`, "0s")
-	k.want(`return (await subagent("x", {timeout: 1})).report`, "1s")
-	k.want(`return (await subagent({prompt: "x", timeout: 1800})).report`, "30m0s")
-	for _, value := range []string{"0", "-1", "1801", "1.5", "1e100", `"1"`, "true", "null", "[]"} {
-		k.wantErr(`return await subagent("x", {timeout: `+value+`})`, "timeout must be an integer from 1 to 1800 seconds")
-	}
+	k.wantErr(`return await subagent("x", {timeout: 1})`, "unknown option timeout")
+	k.wantErr(`return await subagent({prompt: "x", timeout: 1})`, "unknown option timeout")
 }
 
 func TestSubagentKindOption(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t, Subagent(config.Config{Model: "main"}.SubagentChoices()))
 	k.env.Subagent = func(_ context.Context, task SubagentTask, _ func(string)) (string, error) {
-		return fmt.Sprintf("%s/%t/%s", task.Kind, task.Inspect, task.Timeout), nil
+		return fmt.Sprint(task.Inspect), nil
 	}
-	k.want(`return (await subagent("x", {inspect: true})).report`, "/true/0s")
-	k.want(`return (await subagent("x", {kind: "explore"})).report`, "explore/false/0s")
-	k.want(`return (await subagent("x", {kind: "review", inspect: true})).report`, "review/true/0s")
-	k.want(`return (await subagent({prompt: "x", kind: "implement", timeout: 1800})).report`, "implement/false/30m0s")
+	k.want(`return (await subagent("x", {inspect: true})).report`, "true")
+	k.want(`return (await subagent("x", {kind: "explore"})).report`, "false")
+	k.want(`return (await subagent("x", {kind: "review", inspect: true})).report`, "true")
+	k.want(`return (await subagent({prompt: "x", kind: "implement"})).report`, "false")
 	k.wantErr(`return await subagent("x", {kind: "unknown"})`, `unknown kind "unknown": use one of explore, review, implement`)
 	k.wantErr(`return await subagent("x", {kind: 1})`, "bad arguments")
 }
@@ -958,7 +951,7 @@ func TestSubagentProfileMenu(t *testing.T) {
 	t.Parallel()
 	menu := []config.SubagentChoice{{Name: "fast", Model: "m-fast", UseFor: "search"}, {Name: "deep", Model: "m-deep", Effort: "high"}}
 	sub := Subagent(menu)
-	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect, kind, timeout, refs})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
+	if !strings.Contains(sub.Code.Doc, "subagent(prompt, {profile, effort, inspect, kind, refs})") || !strings.Contains(sub.Code.Doc, "  Profiles:\n  - fast (m-fast): search\n  - deep (m-deep, effort high)\n  Efforts: ") {
 		t.Errorf("doc:\n%s", sub.Code.Doc)
 	}
 	k := newCellKit(t, sub)

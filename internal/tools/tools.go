@@ -95,8 +95,6 @@ type SubagentTask struct {
 	Model    string
 	Effort   string
 	Inspect  bool
-	Kind     SubagentKind
-	Timeout  time.Duration
 	RefsNote string
 }
 

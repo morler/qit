@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -206,156 +205,56 @@ func TestSubagentCancelWithGrandchildHoldingStdout(t *testing.T) {
 	}
 }
 
-func TestSubagentDefaultTimeouts(t *testing.T) {
+func TestSubagentHasNoTimeLimit(t *testing.T) {
 	t.Parallel()
-	r := &SubagentRunner{}
-	for _, c := range []struct {
-		task tools.SubagentTask
-		want time.Duration
-	}{
-		{tools.SubagentTask{}, 30 * time.Minute},
-		{tools.SubagentTask{Inspect: true}, 30 * time.Minute},
-		{tools.SubagentTask{Kind: tools.SubagentExplore}, 3 * time.Minute},
-		{tools.SubagentTask{Kind: tools.SubagentReview}, 5 * time.Minute},
-		{tools.SubagentTask{Kind: tools.SubagentImplement}, 15 * time.Minute},
-		{tools.SubagentTask{Kind: tools.SubagentExplore, Timeout: 4 * time.Minute}, 4 * time.Minute},
-		{tools.SubagentTask{Kind: tools.SubagentExplore, Timeout: time.Second}, time.Second},
-	} {
-		if got := r.timeout(c.task); got != c.want {
-			t.Errorf("%+v: got %v, want %v", c.task, got, c.want)
-		}
+	for _, stage := range []string{"before first output", "after first output"} {
+		t.Run(stage, func(t *testing.T) {
+			progress := session.Entry{Type: session.TypeActivity, Activity: &session.Activity{Kind: tools.ActivityTool, Text: stage}}
+			output := session.Entry{Type: session.TypeActivity, Activity: &session.Activity{Kind: "model_output"}}
+			report := llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "answer"}}}
+			entries := []session.Entry{progress, output}
+			if stage == "after first output" {
+				entries[0], entries[1] = entries[1], entries[0]
+			}
+			entries = append(entries, session.Entry{Type: session.TypeMessage, Message: &report})
+			r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Cwd: t.TempDir(), Exe: "/bin/sh", ExeArgs: []string{fakeChild(t, entryLines(t, entries...), "", 0)}}
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				answer, err := r.Run(t.Context(), tools.SubagentTask{}, func(string) { <-time.After(31 * time.Minute) })
+				if elapsed := time.Since(start); elapsed < 31*time.Minute || err != nil || answer != "answer" {
+					t.Fatalf("after %s: answer %q, error %v", elapsed, answer, err)
+				}
+			})
+		})
 	}
 }
 
-func TestSubagentTimers(t *testing.T) {
-	t.Parallel()
-	t.Run("execution starts at first output and never resets", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithCancelCause(t.Context())
-			firstOutput, stop := subagentTimers(10*time.Minute, time.Minute, cancel)
-			defer stop()
-			select {
-			case <-ctx.Done():
-				t.Fatal("execution budget consumed before first output")
-			case <-time.After(4 * time.Minute):
-			}
-			firstOutput()
-			<-time.After(30 * time.Second)
-			firstOutput()
-			start := time.Now()
-			<-ctx.Done()
-			if time.Since(start) != 30*time.Second || context.Cause(ctx) != context.DeadlineExceeded {
-				t.Fatalf("execution timeout after %s: %v", time.Since(start), context.Cause(ctx))
-			}
-		})
-	})
-	t.Run("no model output", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithCancelCause(t.Context())
-			_, stop := subagentTimers(10*time.Minute, time.Minute, cancel)
-			defer stop()
-			start := time.Now()
-			<-ctx.Done()
-			err := context.Cause(ctx)
-			if time.Since(start) != 10*time.Minute || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for first model output") {
-				t.Fatalf("first output timeout after %s: %v", time.Since(start), err)
-			}
-		})
-	})
-}
-
-func TestSubagentFirstOutputTimeoutStopsChild(t *testing.T) {
+func TestSubagentParentCancelReapsChild(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	script := filepath.Join(dir, "qit")
 	if err := unix.Mkfifo(script+".gate", 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(script, []byte("exec cat \"$0.gate\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Cwd: dir, Exe: "/bin/sh", ExeArgs: []string{script}, Grace: 100 * time.Millisecond, firstOutputWait: 100 * time.Millisecond}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	answer, err := r.Run(ctx, tools.SubagentTask{Kind: tools.SubagentExplore}, func(string) {})
-	if answer != "" || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "waiting for first model output") || ctx.Err() != nil {
-		t.Fatalf("answer %q, child error %v, parent error %v", answer, err, ctx.Err())
-	}
-}
-
-func TestSubagentTimeoutDoesNotCancelSibling(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		name string
-		task tools.SubagentTask
-		want string
-	}{
-		{"explicit", tools.SubagentTask{Prompt: "slow", Kind: tools.SubagentExplore, Timeout: time.Second}, "timed out after 1s: context deadline exceeded"},
-		{"kind", tools.SubagentTask{Prompt: "slow", Kind: tools.SubagentExplore}, "explore task timed out after 1s; narrow the task or retry once with timeout: 2 (seconds): context deadline exceeded"},
-		{"default", tools.SubagentTask{Prompt: "slow"}, "timed out after 1s: context deadline exceeded"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			checkSubagentTimeoutSibling(t, c.task, c.want)
-		})
-	}
-}
-
-func checkSubagentTimeoutSibling(t *testing.T, task tools.SubagentTask, want string) {
-	t.Helper()
-	dir := t.TempDir()
-	script := filepath.Join(dir, "qit")
-	if err := unix.Mkfifo(script+".gate", 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(script, []byte("cat \"$0.out\"\nif [ \"$2\" = slow ]; then exec cat \"$0.gate\"; fi\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	answer := llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{{Type: llm.BlockText, Text: "answer"}}}
-	stream := entryLines(t,
-		session.Entry{Type: session.TypeActivity, Activity: &session.Activity{Kind: subagentOutputActivity}},
-		session.Entry{Type: session.TypeActivity, Activity: &session.Activity{Kind: tools.ActivityTool, Text: "started"}},
-		session.Entry{Type: session.TypeMessage, Message: &answer},
-	)
-	if err := os.WriteFile(script+".out", []byte(stream), 0o600); err != nil {
+	body := `printf '{"type":"activity","activity":{"kind":"tool","text":"%s"}}\n' "$$"
+exec cat "$0.gate"
+`
+	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := &SubagentRunner{Mode: func() config.Mode { return config.ModeYolo }, Cwd: dir, Exe: "/bin/sh", ExeArgs: []string{script}, Grace: 100 * time.Millisecond}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	ready, release, sibling := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	go func() {
-		got, err := r.Run(ctx, tools.SubagentTask{Prompt: "sibling"}, func(string) {
-			close(ready)
-			select {
-			case <-release:
-			case <-ctx.Done():
-			}
-		})
-		if err == nil && got != "answer" {
-			err = fmt.Errorf("answer %q, want answer", got)
-		}
-		sibling <- err
-	}()
-	defer func() {
-		close(release)
-		if err := <-sibling; err != nil {
-			t.Errorf("sibling failed: %v", err)
-		}
-	}()
-	select {
-	case <-ready:
-	case <-ctx.Done():
-		t.Fatal("sibling did not start")
+	var pid int
+	answer, err := r.Run(ctx, tools.SubagentTask{}, func(s string) {
+		pid, _ = strconv.Atoi(s)
+		cancel()
+	})
+	if answer != "" || !errors.Is(err, context.Canceled) || pid <= 0 {
+		t.Fatalf("answer %q, error %v, child PID %d", answer, err, pid)
 	}
-	slow := *r
-	slow.Timeout = time.Second
-	got, err := slow.Run(ctx, task, func(string) {})
-	if got != "" || !errors.Is(err, context.DeadlineExceeded) || err.Error() != want {
-		t.Errorf("answer %q, error %v; want %q", got, err, want)
-	}
-	if ctx.Err() != nil {
-		t.Errorf("parent context expired: %v", ctx.Err())
+	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Fatalf("child %d was not reaped: %v", pid, err)
 	}
 }
 

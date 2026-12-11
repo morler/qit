@@ -9,26 +9,20 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/paul-nameless/qit/internal/config"
 )
 
 type subagentArgs struct {
-	Prompt  string          `json:"prompt"`
-	Profile string          `json:"profile"`
-	Effort  string          `json:"effort"`
-	Inspect bool            `json:"inspect"`
-	Kind    SubagentKind    `json:"kind"`
-	Timeout json.RawMessage `json:"timeout"`
-	Refs    []subagentRef   `json:"refs"`
+	Prompt  string        `json:"prompt"`
+	Profile string        `json:"profile"`
+	Effort  string        `json:"effort"`
+	Inspect bool          `json:"inspect"`
+	Kind    SubagentKind  `json:"kind"`
+	Refs    []subagentRef `json:"refs"`
 }
 
-const (
-	SubagentTimeout     = 30 * time.Minute
-	maxSubagentSeconds  = int(SubagentTimeout / time.Second)
-	maxSessionSubagents = 20
-)
+const maxSessionSubagents = 20
 
 type SubagentKind string
 
@@ -38,16 +32,12 @@ const (
 	SubagentImplement SubagentKind = "implement"
 )
 
-func (k SubagentKind) DefaultTimeout() time.Duration {
+func (k SubagentKind) valid() bool {
 	switch k {
-	case SubagentExplore:
-		return 3 * time.Minute
-	case SubagentReview:
-		return 5 * time.Minute
-	case SubagentImplement:
-		return 15 * time.Minute
+	case "", SubagentExplore, SubagentReview, SubagentImplement:
+		return true
 	default:
-		return 0
+		return false
 	}
 }
 
@@ -90,7 +80,7 @@ func subagentMenu(choices []config.SubagentChoice) string {
 }
 
 func subagentDoc(choices []config.SubagentChoice) string {
-	return "subagent(prompt, {profile, effort, inspect, kind, timeout, refs}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session. The run timeout pauses while subagents run. kind sets the default timeout: explore (quick exploration) 3m, review 5m, implement 15m; omitted: 30m. Set timeout to 1–" + strconv.Itoa(maxSubagentSeconds) + " whole seconds to override it. The budget starts at the first model output and does not reset; there is a separate 10m wait for first output. Prefer the defaults; if setting timeout explicitly, allow at least 60 seconds. If the execution budget expires with a kind-based limit, the error suggests a longer limit; decide whether to retry once as a fresh call, and check for leftover changes first if the task may have written files. profile defaults to the first one below, effort to the profile's own. Check status before using report: completed, no_report, timed_out, canceled, or failed. Completed means a final report, not acceptance. No partial reports. Bad arguments, denied calls and quota exhaustion reject. Put known task evidence paths and line ranges in refs: [{path, offset?, limit?}]; omit refs if none are known. Pass only workdir-relative paths suitable for the child model, never file content; the child must read them itself.\n  Profiles:\n" + subagentMenu(choices)
+	return "subagent(prompt, {profile, effort, inspect, kind, refs}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session. Subagents have no time limit of their own and can be canceled by the parent. The run timeout pauses while subagents run. kind describes the task; it does not change execution. profile defaults to the first one below, effort to the profile's own. Check status before using report: completed, no_report, canceled, or failed. Completed means a final report, not acceptance. No partial reports. Bad arguments, denied calls and quota exhaustion reject. Put known task evidence paths and line ranges in refs: [{path, offset?, limit?}]; omit refs if none are known. Pass only workdir-relative paths suitable for the child model, never file content; the child must read them itself.\n  Profiles:\n" + subagentMenu(choices)
 }
 
 func Subagent(choices []config.SubagentChoice) *Function {
@@ -109,7 +99,7 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			Name:     "subagent",
 			Params:   []string{"prompt"},
 			Required: 1,
-			Options:  []string{"profile", "effort", "inspect", "kind", "timeout", "refs"},
+			Options:  []string{"profile", "effort", "inspect", "kind", "refs"},
 			Doc:      subagentDoc(choices),
 		},
 		Label: func(env *Env, in json.RawMessage) string {
@@ -136,19 +126,14 @@ func Subagent(choices []config.SubagentChoice) *Function {
 			if a.Effort != "" && !slices.Contains(config.Efforts, a.Effort) {
 				return errResult("unknown effort %q: use one of %s", a.Effort, strings.Join(config.Efforts, ", "))
 			}
-			if a.Kind != "" && a.Kind.DefaultTimeout() == 0 {
+			if !a.Kind.valid() {
 				return errResult("unknown kind %q: use one of %s, %s, %s", a.Kind, SubagentExplore, SubagentReview, SubagentImplement)
-			}
-			var seconds int
-			if a.Timeout != nil && (json.Unmarshal(a.Timeout, &seconds) != nil || seconds < 1 || seconds > maxSubagentSeconds) {
-				return errResult("timeout must be an integer from 1 to %d seconds", maxSubagentSeconds)
 			}
 			refsNote, err := subagentRefsNote(env.Cwd, a.Refs)
 			if err != nil {
 				return errResult("%v", err)
 			}
 			task := subagentTask(choices[i], a)
-			task.Timeout = time.Duration(seconds) * time.Second
 			task.RefsNote = refsNote
 			return runSubagent(ctx, env, task, slots[i], progress)
 		},
@@ -195,7 +180,7 @@ func takeSlot(ctx context.Context, slots chan struct{}) error {
 }
 
 func subagentTask(c config.SubagentChoice, a subagentArgs) SubagentTask {
-	task := SubagentTask{Prompt: a.Prompt, Effort: a.Effort, Inspect: a.Inspect, Kind: a.Kind}
+	task := SubagentTask{Prompt: a.Prompt, Effort: a.Effort, Inspect: a.Inspect}
 	if c.Self {
 		task.Model = c.Model
 	} else {

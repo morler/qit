@@ -126,7 +126,7 @@
       "items": { "type": "string" }
     },
     "subagent_concurrency": {
-      "description": "Maximum simultaneous subagents using this profile within one parent session. Queued calls do not consume their execution timeout. Default: 0 (no per-profile limit).",
+      "description": "Maximum simultaneous subagents using this profile within one parent session. Queued calls can be canceled. Default: 0 (no per-profile limit).",
       "type": "integer",
       "minimum": 0,
       "default": 0

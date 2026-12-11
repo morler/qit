@@ -24,9 +24,6 @@ func TestSubagentConcurrentSlots(t *testing.T) {
 			k.env.Subagent = func(ctx context.Context, task SubagentTask, _ func(string)) (string, error) {
 				started <- task.Profile
 				if task.Profile == "fast" {
-					if task.Timeout != time.Second {
-						return "", fmt.Errorf("wrong timeout: %s", task.Timeout)
-					}
 					select {
 					case <-gate:
 					case <-ctx.Done():
@@ -40,7 +37,7 @@ func TestSubagentConcurrentSlots(t *testing.T) {
 			go func() {
 				defer close(done)
 				res = k.cellCtx(withCall(ctx, "run", ui), `
-    const fast = Array.from({length: 12}, () => subagent("fast", {timeout: 1}));
+    const fast = Array.from({length: 12}, () => subagent("fast"));
     const other = subagent("other", {profile: "other"});
     return (await Promise.all([...fast, other])).filter(x => x.status === "completed").length;
    `, 0)

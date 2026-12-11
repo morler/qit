@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,8 +25,6 @@ func TestStructuredSubagentResults(t *testing.T) {
 				return "", ctx.Err()
 			}
 			return "Slow report", nil
-		case "timeout":
-			return "partial text", fmt.Errorf("time limit: %w", context.DeadlineExceeded)
 		case "missing":
 			return "partial text", ErrSubagentNoReport
 		case "cancel":
@@ -42,14 +39,14 @@ func TestStructuredSubagentResults(t *testing.T) {
 	res := k.cell(`
 		const slow = subagent("slow");
 		const fast = await subagent("fast");
-		const settled = await Promise.allSettled([slow, subagent("timeout"), subagent("missing"), subagent("cancel"), subagent("fail"), subagent("release")]);
-		const expected = ["completed", "timed_out", "no_report", "canceled", "failed"];
+		const settled = await Promise.allSettled([slow, subagent("missing"), subagent("cancel"), subagent("fail"), subagent("release")]);
+		const expected = ["completed", "no_report", "canceled", "failed"];
 		for (let i = 0; i < expected.length; i++) {
 			const entry = settled[i];
 			if (entry.status !== "fulfilled" || entry.value.status !== expected[i]) throw new Error(JSON.stringify(entry));
 			if ((i === 0) !== (typeof entry.value.report === "string")) throw new Error(JSON.stringify(entry));
 		}
-		const ids = [fast.id, ...settled.slice(0, 5).map(x => x.value.id)];
+		const ids = [fast.id, ...settled.slice(0, 4).map(x => x.value.id)];
 		if (new Set(ids).size !== ids.length || !ids.every(id => id.startsWith("run."))) throw new Error(JSON.stringify(ids));
 		return {fast, settled};
 	`)
@@ -58,14 +55,13 @@ func TestStructuredSubagentResults(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"status": "completed"`, "Fast report", "Slow report",
-		`"status": "timed_out"`, "time limit: context deadline exceeded",
 		`"status": "no_report"`, `"status": "canceled"`, `"status": "failed"`,
 	} {
 		if !strings.Contains(res.Text, want) {
 			t.Errorf("result lacks %q: %s", want, res.Text)
 		}
 	}
-	if len(res.Calls) != 7 || res.Calls[0].Label != "subagent current/default fast" {
+	if len(res.Calls) != 6 || res.Calls[0].Label != "subagent current/default fast" {
 		t.Errorf("expected completion out of submission order: %+v\n%s", res.Calls, res.Text)
 	}
 	k.wantErr(`return await subagent("fast", {structured: false})`, "unknown option structured")
