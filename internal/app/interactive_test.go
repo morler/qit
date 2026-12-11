@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +11,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -19,6 +22,7 @@ import (
 	"github.com/paul-nameless/qit/internal/llm"
 	"github.com/paul-nameless/qit/internal/llm/llmtest"
 	"github.com/paul-nameless/qit/internal/ui"
+	"golang.org/x/sys/unix"
 )
 
 func script(reply llmtest.Reply) *llmtest.Provider {
@@ -708,6 +712,98 @@ func TestFinishedBackgroundSubagentStartsTurn(t *testing.T) {
 	}
 	if strings.Contains(text, "the private report body") {
 		t.Fatalf("the notice leaked the report: %q", text)
+	}
+}
+
+func subagentFIFO(t *testing.T, path string) *os.File {
+	t.Helper()
+	if err := unix.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	return f
+}
+
+func subagentPID(t *testing.T, started *os.File) int {
+	t.Helper()
+	if err := started.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(started).ReadString('\n')
+	pid, _ := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil || pid <= 0 {
+		t.Fatalf("invalid child PID %q: %v", line, err)
+	}
+	return pid
+}
+
+func TestSoftWaitSubagentReportAndQuit(t *testing.T) {
+	const report = "final child report"
+	path := filepath.Join(t.TempDir(), "child")
+	started := subagentFIFO(t, path+".started")
+	gate := subagentFIFO(t, path+".gate")
+	body := `printf '%s\n' "$$" > "$0.started"
+read -r _ < "$0.gate" || exit 1
+printf '%s\n' '{"type":"message","message":{"role":"assistant","blocks":[{"type":"text","text":"` + report + `"}]}}'
+`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := scripted(
+		runCall("delegate", `const pending = await subagent("slow", {wait: 1});
+if (typeof pending.id !== "number" || !["queued", "running"].includes(pending.status) || pending.report !== undefined) throw new Error(JSON.stringify(pending));
+return "parent kept working"`),
+		llmtest.Text("first turn done"),
+		runCall("retrieve", `const finished = await subagent_status(pending.id);
+if (finished.status !== "completed") throw new Error(JSON.stringify(finished));
+return finished.report`),
+		llmtest.Text("report received"),
+		runCall("leave", `return (await subagent("still running on exit", {background: true})).id`),
+		llmtest.Text("leaving"),
+	)
+	r, _ := testSubagentRepl(t, config.Config{Model: "m"}, p)
+	r.runner.Exe, r.runner.ExeArgs = "/bin/sh", []string{path}
+	goTurn(r)
+	if got := lastResult(t, p.Request(1)); got.IsError || !strings.HasPrefix(got.Text, "parent kept working") || r.agent.Subagents().HasNotices() {
+		t.Fatalf("parent did not finish its turn before the child: %+v", got)
+	}
+	pid := subagentPID(t, started)
+	if _, err := fmt.Fprintln(gate, "finish"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(5 * time.Second)
+	for !r.agent.Subagents().Exited() {
+		select {
+		case <-r.agent.Subagents().Changed():
+		case <-deadline:
+			t.Fatal("no completion notification")
+		}
+	}
+	r.wakeTurn()
+	if n := len(p.Requests()); n != 4 {
+		t.Fatalf("completion did not start a turn with a status query: %d requests", n)
+	}
+	msgs := p.Request(2).Messages
+	if text := msgs[len(msgs)-1].Text(); !strings.Contains(text, `<background-subagent id="1" status="completed">`) || strings.Contains(text, report) {
+		t.Fatalf("unexpected completion notice: %q", text)
+	}
+	if got := lastResult(t, p.Request(3)); got.IsError || !strings.HasPrefix(got.Text, report) {
+		t.Fatalf("final report was not queryable: %+v", got)
+	}
+	goTurn(r)
+	livePID := subagentPID(t, started)
+	if err := syscall.Kill(-livePID, 0); err != nil {
+		t.Fatalf("child should still be running before quit: %v", err)
+	}
+	r.quit()
+	for _, child := range []int{pid, livePID} {
+		if err := syscall.Kill(-child, 0); !errors.Is(err, syscall.ESRCH) {
+			t.Errorf("child process group %d was not reaped: %v", child, err)
+		}
 	}
 }
 

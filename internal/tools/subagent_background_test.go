@@ -1,9 +1,11 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -126,6 +128,7 @@ func TestSubagentBackgroundNotices(t *testing.T) {
 			t.Fatalf("finished tasks: waiting %v notices %v exited %v", s.Waiting(), s.HasNotices(), s.Exited())
 		}
 		notices := s.TakeNotices()
+		slices.SortFunc(notices, func(a, b subagentNotice) int { return cmp.Compare(a.ID, b.ID) })
 		if len(notices) != 2 || notices[0].ID != 1 || notices[1].ID != 2 {
 			t.Fatalf("notices %+v", notices)
 		}
