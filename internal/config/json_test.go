@@ -141,6 +141,7 @@ func TestValidateMirrorsSchema(t *testing.T) {
 		`{"bash_timeout": -1}`: {`key "bash_timeout"`},
 		`{"max_rounds": -1}`:   {`key "max_rounds"`},
 		`{"subagent_profiles": ["p"], "profiles": {"p": {"subagent_concurrency": -1}}}`: {`subagent_profiles.0 "p"`, `key "subagent_concurrency"`, "at least 0"},
+		`{"subagent_stall_after": -1}`:                                    {`key "subagent_stall_after"`, "at least 1, got -1"},
 		`{"reasoning_effort": "huge"}`:                                    {`key "reasoning_effort"`},
 		`{"subagent_efforts": ["low"]}`:                                   {`key "subagent_efforts" was removed`, "delete it"},
 		`{"profiles": {"p": {"subagent_efforts": ["low"]}}}`:              {`profile "p": key "subagent_efforts" was removed`},

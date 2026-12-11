@@ -131,6 +131,12 @@
       "minimum": 0,
       "default": 0
     },
+    "subagent_stall_after": {
+      "description": "Mark a running subagent as stalled when this many seconds pass without new workflow or tool activity. Queued tasks never stall, new activity clears the mark, and it never changes a task's status or final report. Default: 300.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 300
+    },
     "use_for": {
       "description": "When to use this profile as a subagent, shown next to its name in the subagent menu of profiles that list it in subagent_profiles.",
       "type": "string"

@@ -34,13 +34,15 @@ type subagentTaskInfo struct {
 	child      string
 	background bool
 
-	report   subagentReport
-	status   subagentState
-	running  bool
-	settled  bool
-	canceled bool
-	cancel   context.CancelFunc
-	gone     chan struct{}
+	report       subagentReport
+	status       subagentState
+	running      bool
+	settled      bool
+	canceled     bool
+	cancel       context.CancelFunc
+	gone         chan struct{}
+	lastActivity time.Time
+	progress     string
 }
 
 type profileSlots struct {
@@ -55,18 +57,28 @@ type subagentNotice struct {
 }
 
 type Subagents struct {
-	mu       sync.Mutex
-	used     int
-	seq      int
-	stopping bool
-	live     map[int]*subagentTaskInfo
-	slots    map[string]*profileSlots
-	notices  []subagentNotice
-	changed  chan struct{}
+	mu         sync.Mutex
+	used       int
+	seq        int
+	stopping   bool
+	live       map[int]*subagentTaskInfo
+	slots      map[string]*profileSlots
+	notices    []subagentNotice
+	changed    chan struct{}
+	now        func() time.Time
+	stallAfter time.Duration
 }
 
+const subagentProgressLen = 160
+
 func NewSubagents() *Subagents {
-	return &Subagents{live: map[int]*subagentTaskInfo{}, slots: map[string]*profileSlots{}, changed: make(chan struct{}, 1)}
+	return &Subagents{live: map[int]*subagentTaskInfo{}, slots: map[string]*profileSlots{}, changed: make(chan struct{}, 1), now: time.Now}
+}
+
+func (s *Subagents) SetStallAfter(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stallAfter = d
 }
 
 func (s *Subagents) reserve() error {
@@ -157,7 +169,7 @@ func (s *Subagents) run(ctx context.Context, run SubagentFunc, info *subagentTas
 	}
 	info.running, info.status = true, subagentRunning
 	s.mu.Unlock()
-	answer, err := run(ctx, task, progress, func(childID string) { s.bindChild(info, childID) })
+	answer, err := run(ctx, task, s.track(info, progress), func(childID string) { s.bindChild(info, childID) })
 	if ctx.Err() != nil {
 		return canceledReport()
 	}
@@ -188,6 +200,20 @@ func (s *Subagents) waitFor(ctx context.Context, taskCtx context.Context, run Su
 	}
 }
 
+func (s *Subagents) track(info *subagentTaskInfo, progress func(string)) func(string) {
+	return func(text string) {
+		s.mu.Lock()
+		if s.live[info.id] == info && !info.settled && info.running {
+			info.lastActivity = s.now()
+			info.progress = OneLine(text, subagentProgressLen)
+		}
+		s.mu.Unlock()
+		if progress != nil {
+			progress(text)
+		}
+	}
+}
+
 func (s *Subagents) stop(info *subagentTaskInfo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -203,7 +229,7 @@ func (s *Subagents) detach(info *subagentTaskInfo) (SubagentTaskInfo, bool) {
 		return SubagentTaskInfo{}, false
 	}
 	info.background = true
-	return info.info(), true
+	return s.info(info), true
 }
 
 type progressGate struct {
@@ -392,7 +418,7 @@ func (s *Subagents) Task(id int) (SubagentTaskInfo, bool) {
 	if !ok {
 		return SubagentTaskInfo{}, false
 	}
-	return info.info(), true
+	return s.info(info), true
 }
 
 func (s *Subagents) Tasks() []SubagentTaskInfo {
@@ -405,22 +431,33 @@ func (s *Subagents) Tasks() []SubagentTaskInfo {
 	slices.Sort(ids)
 	out := make([]SubagentTaskInfo, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, s.live[id].info())
+		out = append(out, s.info(s.live[id]))
 	}
 	return out
 }
 
-func (i *subagentTaskInfo) info() SubagentTaskInfo {
-	return SubagentTaskInfo{ID: i.id, CallID: i.callID, Profile: i.profile, ChildID: i.child, Status: string(i.status), Running: i.running, Report: i.report.Report, Error: i.report.Error}
+func (s *Subagents) info(i *subagentTaskInfo) SubagentTaskInfo {
+	out := SubagentTaskInfo{ID: i.id, CallID: i.callID, Profile: i.profile, ChildID: i.child, Status: string(i.status), Running: i.running, Report: i.report.Report, Error: i.report.Error}
+	if !i.lastActivity.IsZero() {
+		out.LastActivity = i.lastActivity.UTC().Format(time.RFC3339)
+		out.Progress = i.progress
+	}
+	if i.running && !i.settled && s.stallAfter > 0 && !i.lastActivity.IsZero() && s.now().Sub(i.lastActivity) >= s.stallAfter {
+		out.Stalled = true
+	}
+	return out
 }
 
 type SubagentTaskInfo struct {
-	ID      int    `json:"id"`
-	CallID  string `json:"-"`
-	Profile string `json:"-"`
-	ChildID string `json:"child_session_id,omitempty"`
-	Status  string `json:"status"`
-	Running bool   `json:"-"`
-	Report  string `json:"report,omitempty"`
-	Error   string `json:"error,omitempty"`
+	ID           int    `json:"id"`
+	CallID       string `json:"-"`
+	Profile      string `json:"-"`
+	ChildID      string `json:"child_session_id,omitempty"`
+	Status       string `json:"status"`
+	Running      bool   `json:"-"`
+	Stalled      bool   `json:"stalled,omitempty"`
+	LastActivity string `json:"last_activity,omitempty"`
+	Progress     string `json:"progress,omitempty"`
+	Report       string `json:"report,omitempty"`
+	Error        string `json:"error,omitempty"`
 }

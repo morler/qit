@@ -66,7 +66,7 @@ func subagentMenu(choices []config.SubagentChoice) string {
 }
 
 func subagentDoc(choices []config.SubagentChoice) string {
-	return "subagent(prompt, {profile, effort, inspect, kind, refs, background, wait}) → {id, status, report?, error?} — " + subagentIntro + " It inherits the current mode unless inspect is true (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session; subagents have no time limit and are cancelable by the parent. By default it waits for the result (id is the inner call ID; the run timeout pauses). background: true returns {id, status: \"queued\"} at once, without a slot or model output. wait: N (seconds from dispatch, queueing included; 0 = no limit) returns {id, status} after N with the task still running like background: true; a report that arrives sooner is returned as usual; rejects background: true. Task IDs work with subagent_status and subagent_cancel across turns; a task that outlives the call sends one notice with its id and status. kind labels the task; it does not change execution. profile defaults to the first, effort to its own. Completed means a final report, not acceptance; no partial reports. Bad arguments, denied calls and quota exhaustion reject. refs lists known evidence paths and line ranges: [{path, offset?, limit?}]. Pass workdir-relative paths only, never file content; the child reads them.\n  Profiles:\n" + subagentMenu(choices)
+	return "subagent(prompt, {profile, effort, inspect, kind, refs, background, wait}) → {id, status, report?, error?} — " + subagentIntro + " Inherits the current mode unless inspect (read-only). At most " + strconv.Itoa(maxSessionSubagents) + " attempts per session; no time limit, cancelable by the parent. By default it waits (id is the inner call ID; the run timeout pauses). background: true returns {id, status: \"queued\"} at once, without a slot. wait: N (seconds from dispatch, queueing included; 0 = no limit) returns {id, status} after N with the task still running; a report that arrives sooner is returned as usual; rejects background: true. subagent_status and subagent_cancel take these IDs across turns. An outliving task sends one notice with id and status. kind is a label only. profile defaults to the first, effort to its own. Completed means a final report, not acceptance. Bad arguments and quota exhaustion reject. refs lists evidence paths and ranges: [{path, offset?, limit?}]. Pass workdir-relative paths, not file content; the child reads them.\n  Profiles:\n" + subagentMenu(choices)
 }
 
 func Subagent(choices []config.SubagentChoice) *Function {
@@ -164,13 +164,13 @@ func Subagent(choices []config.SubagentChoice) *Function {
 }
 
 func SubagentStatus() *Function {
-	return subagentControl("subagent_status", "subagent_status(id) → {id, status, child_session_id?, report?, error?} — look up a numeric task ID in this session. Status is queued, running, completed, no_report, canceled, or failed. Only completed has a final report; unknown IDs reject.", func(s *Subagents, _ context.Context, id int) (SubagentTaskInfo, error) {
+	return subagentControl("subagent_status", "subagent_status(id) → {id, status, child_session_id?, last_activity?, progress?, stalled?, report?, error?} — look up a task. Status: queued, running, completed, no_report, canceled, failed. A running task gives last_activity (RFC3339 of its last workflow or tool activity), bounded progress and stalled (no activity for subagent_stall_after seconds; queued tasks never stall, new activity clears it, status and report never change). Unknown IDs reject.", func(s *Subagents, _ context.Context, id int) (SubagentTaskInfo, error) {
 		return s.lookup(id)
 	})
 }
 
 func SubagentCancel() *Function {
-	return subagentControl("subagent_cancel", "subagent_cancel(id) → same shape as subagent_status — cancel a queued or running task and wait for it to stop. Already finished tasks keep their result; unknown IDs reject.", (*Subagents).Cancel)
+	return subagentControl("subagent_cancel", "subagent_cancel(id) → same shape as subagent_status — cancel a queued or running task and wait for it to stop; finished tasks keep their result. Unknown IDs reject.", (*Subagents).Cancel)
 }
 
 func subagentControl(name, doc string, control func(*Subagents, context.Context, int) (SubagentTaskInfo, error)) *Function {

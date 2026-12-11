@@ -28,7 +28,7 @@ func TestSubagentTaskIDsAndStates(t *testing.T) {
 	}}
 	ctx, info := s.newTask(context.Background(), "run.1", "fast", false)
 	if info.status != subagentQueued || info.running || info.callID != "run.1" {
-		t.Fatalf("fresh task %+v", info.info())
+		t.Fatalf("fresh task %+v", s.info(info))
 	}
 	res := s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
 	if res.Status != string(subagentDone) {

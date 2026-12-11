@@ -98,6 +98,7 @@ type Config struct {
 	subagents        []SubagentChoice
 
 	SubagentConcurrency int `json:"subagent_concurrency"`
+	SubagentStallAfter  int `json:"subagent_stall_after"`
 }
 
 func Dir() string {
@@ -411,6 +412,9 @@ func (c *Config) applyDefaults() {
 	c.toolDefaults()
 	if c.BashTimeout == 0 {
 		c.BashTimeout = 120
+	}
+	if c.SubagentStallAfter == 0 {
+		c.SubagentStallAfter = 300
 	}
 	if len(c.InstructionFile) == 0 {
 		c.InstructionFile = []string{"~/.agents/AGENTS.md", "AGENTS.md"}

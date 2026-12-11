@@ -24,6 +24,7 @@ func (c Config) validate() error {
 		atLeast("bash_timeout", c.BashTimeout, 1),
 		atLeast("max_rounds", c.MaxRounds, 0),
 		atLeast("subagent_concurrency", c.SubagentConcurrency, 0),
+		atLeast("subagent_stall_after", c.SubagentStallAfter, 1),
 	}
 	checks = append(checks, c.checkWritable(), checkProviderHeaders(c.Headers))
 	for _, name := range sortedKeys(c.MCP) {

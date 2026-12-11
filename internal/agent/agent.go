@@ -86,7 +86,9 @@ type conversation struct {
 func New(o Options) *Agent {
 	a := &Agent{cwd: o.Cwd, ui: o.UI, headless: o.Headless}
 	a.mode.Store(int32(o.Mode))
-	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, BackgroundSubagent: o.BackgroundSubagent, Subagents: tools.NewSubagents(), Jobs: tools.NewJobs()}
+	subagents := tools.NewSubagents()
+	subagents.SetStallAfter(time.Duration(o.Config.SubagentStallAfter) * time.Second)
+	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, BackgroundSubagent: o.BackgroundSubagent, Subagents: subagents, Jobs: tools.NewJobs()}
 	a.env = env
 	if o.ReportActivity {
 		a.env.Activity = a.recordActivity
