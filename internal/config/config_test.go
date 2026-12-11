@@ -359,3 +359,34 @@ func TestSystemPromptFile(t *testing.T) {
 	_, err := Resolve(Options{Path: missing})
 	wantErr(t, err, "system_prompt_file", "nope.md")
 }
+
+func TestSubagentHardLimit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("QI_CONFIG_DIR", dir)
+	path := writeConfig(t, dir, "config.json", `{
+  "subagent_hard_limit": 60,
+  "profiles": {"p": {"subagent_hard_limit": 3600},
+    "off": {"subagent_hard_limit": null}}}
+`)
+	c, err := Load(path, "")
+	if err != nil || c.SubagentHardLimit != 60 {
+		t.Errorf("top level: %d %v", c.SubagentHardLimit, err)
+	}
+	c, err = Load(path, "p")
+	if err != nil || c.SubagentHardLimit != 3600 {
+		t.Errorf("profile override: %d %v", c.SubagentHardLimit, err)
+	}
+	c, err = Load(path, "off")
+	if err != nil || c.SubagentHardLimit != 0 {
+		t.Errorf("null resets to off: %d %v", c.SubagentHardLimit, err)
+	}
+	writeConfig(t, dir, "max.json", `{"subagent_hard_limit": 86400}`)
+	if c, err := Load(filepath.Join(dir, "max.json"), ""); err != nil || c.SubagentHardLimit != 86400 {
+		t.Errorf("max bound must be accepted: %d %v", c.SubagentHardLimit, err)
+	}
+	writeConfig(t, dir, "plain.json", `{"model": "m"}`)
+	c, err = Load(filepath.Join(dir, "plain.json"), "")
+	if err != nil || c.SubagentHardLimit != 0 {
+		t.Errorf("default must be 0 (off): %d %v", c.SubagentHardLimit, err)
+	}
+}

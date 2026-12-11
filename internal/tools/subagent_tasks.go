@@ -25,7 +25,10 @@ const (
 	subagentNoReport subagentState = "no_report"
 	subagentCanceled subagentState = "canceled"
 	subagentFailed   subagentState = "failed"
+	subagentTimedOut subagentState = "timed_out"
 )
+
+var errSubagentHardLimit = errors.New("subagent lifecycle hard limit exceeded")
 
 type subagentTaskInfo struct {
 	id         int
@@ -67,6 +70,7 @@ type Subagents struct {
 	changed    chan struct{}
 	now        func() time.Time
 	stallAfter time.Duration
+	hardLimit  time.Duration
 }
 
 const subagentProgressLen = 160
@@ -79,6 +83,12 @@ func (s *Subagents) SetStallAfter(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stallAfter = d
+}
+
+func (s *Subagents) SetHardLimit(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hardLimit = d
 }
 
 func (s *Subagents) reserve() error {
@@ -100,7 +110,13 @@ func (s *Subagents) newTask(parent context.Context, callID, profile string, back
 	if s.stopping || parent.Err() != nil {
 		return nil, nil
 	}
-	ctx, cancel := context.WithCancel(parent)
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if s.hardLimit > 0 {
+		ctx, cancel = context.WithTimeoutCause(parent, s.hardLimit, errSubagentHardLimit)
+	} else {
+		ctx, cancel = context.WithCancel(parent)
+	}
 	s.seq++
 	info := &subagentTaskInfo{
 		id:         s.seq,
@@ -142,7 +158,7 @@ func (s *Subagents) run(ctx context.Context, run SubagentFunc, info *subagentTas
 		if recover() != nil {
 			report = reportFor("", errors.New("subagent panicked"))
 		}
-		report = s.finish(info, report)
+		report = s.finish(ctx, info, report)
 	}()
 	p := s.slotsFor(info.profile, concurrency)
 	if p.ch != nil {
@@ -170,9 +186,6 @@ func (s *Subagents) run(ctx context.Context, run SubagentFunc, info *subagentTas
 	info.running, info.status = true, subagentRunning
 	s.mu.Unlock()
 	answer, err := run(ctx, task, s.track(info, progress), func(childID string) { s.bindChild(info, childID) })
-	if ctx.Err() != nil {
-		return canceledReport()
-	}
 	return reportFor(answer, err)
 }
 
@@ -271,13 +284,17 @@ func reportFor(answer string, err error) subagentReport {
 	}
 }
 
-func (s *Subagents) finish(info *subagentTaskInfo, report subagentReport) subagentReport {
+func (s *Subagents) finish(ctx context.Context, info *subagentTaskInfo, report subagentReport) subagentReport {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if info.settled {
 		return info.report
 	}
-	if info.canceled {
+	switch context.Cause(ctx) {
+	case nil:
+	case errSubagentHardLimit:
+		report = subagentReport{Status: string(subagentTimedOut), Error: errSubagentHardLimit.Error()}
+	default:
 		report = canceledReport()
 	}
 	info.settled = true
@@ -285,7 +302,7 @@ func (s *Subagents) finish(info *subagentTaskInfo, report subagentReport) subage
 	info.report = report
 	info.cancel()
 	close(info.gone)
-	if info.background && !info.canceled {
+	if info.background && (!info.canceled || info.status == subagentTimedOut) {
 		s.notices = append(s.notices, subagentNotice{ID: info.id, Status: string(info.status), Text: subagentNoticeText(info.id, info.status)})
 		select {
 		case s.changed <- struct{}{}:

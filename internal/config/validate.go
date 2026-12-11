@@ -13,6 +13,8 @@ var (
 	SubagentPolicies = []string{"off", "proactive"}
 )
 
+const subagentHardLimitMax = 86400
+
 func (c Config) validate() error {
 	checks := []error{
 		oneOf("api", c.API, apis),
@@ -25,6 +27,7 @@ func (c Config) validate() error {
 		atLeast("max_rounds", c.MaxRounds, 0),
 		atLeast("subagent_concurrency", c.SubagentConcurrency, 0),
 		atLeast("subagent_stall_after", c.SubagentStallAfter, 1),
+		within("subagent_hard_limit", c.SubagentHardLimit, 0, subagentHardLimitMax),
 	}
 	checks = append(checks, c.checkWritable(), checkProviderHeaders(c.Headers))
 	for _, name := range sortedKeys(c.MCP) {
@@ -102,6 +105,13 @@ func atLeast(key string, value, minimum int) error {
 		return nil
 	}
 	return fmt.Errorf("key %q: must be at least %d, got %d", key, minimum, value)
+}
+
+func within(key string, value, minimum, maximum int) error {
+	if value >= minimum && value <= maximum {
+		return nil
+	}
+	return fmt.Errorf("key %q: must be between %d and %d, got %d", key, minimum, maximum, value)
 }
 
 func sortedKeys[V any](m map[string]V) []string {

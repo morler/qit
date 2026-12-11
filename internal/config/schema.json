@@ -137,6 +137,13 @@
       "minimum": 1,
       "default": 300
     },
+    "subagent_hard_limit": {
+      "description": "Hard upper bound on the whole life of one subagent task in this parent session, in seconds: the clock starts when the task is dispatched and queueing counts. 0 (the default) disables it. Expired tasks are reclaimed like a cancel, with status \"timed_out\"; soft waits and the stalled mark never trigger it. Uses the parent's active profile at startup, regardless of the child profile.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 0
+    },
     "use_for": {
       "description": "When to use this profile as a subagent, shown next to its name in the subagent menu of profiles that list it in subagent_profiles.",
       "type": "string"

@@ -110,7 +110,7 @@ func TestSubagentKillAllRejectsLateUpdates(t *testing.T) {
 	ctx, info := s.newTask(context.Background(), "run.1", "fast", false)
 	go s.run(ctx, env.Subagent, info, SubagentTask{}, 0, nil)
 	s.Reset(5)
-	_, next := s.newTask(context.Background(), "run.1", "fast", false)
+	nextCtx, next := s.newTask(context.Background(), "run.1", "fast", false)
 	s.bindChild(info, "late-child")
 	if _, ok := s.Task(info.id); ok {
 		t.Fatal("old task survived reset")
@@ -118,7 +118,7 @@ func TestSubagentKillAllRejectsLateUpdates(t *testing.T) {
 	if task, ok := s.Task(next.id); !ok || task.ChildID != "" {
 		t.Fatalf("late update reached new task: %+v", task)
 	}
-	s.finish(next, canceledReport())
+	s.finish(nextCtx, next, canceledReport())
 }
 
 func TestSubagentConcurrentKillAllRace(t *testing.T) {

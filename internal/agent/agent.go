@@ -88,6 +88,7 @@ func New(o Options) *Agent {
 	a.mode.Store(int32(o.Mode))
 	subagents := tools.NewSubagents()
 	subagents.SetStallAfter(time.Duration(o.Config.SubagentStallAfter) * time.Second)
+	subagents.SetHardLimit(time.Duration(o.Config.SubagentHardLimit) * time.Second)
 	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, BackgroundSubagent: o.BackgroundSubagent, Subagents: subagents, Jobs: tools.NewJobs()}
 	a.env = env
 	if o.ReportActivity {

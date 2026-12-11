@@ -99,6 +99,7 @@ type Config struct {
 
 	SubagentConcurrency int `json:"subagent_concurrency"`
 	SubagentStallAfter  int `json:"subagent_stall_after"`
+	SubagentHardLimit   int `json:"subagent_hard_limit"`
 }
 
 func Dir() string {
