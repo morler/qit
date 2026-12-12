@@ -5,8 +5,11 @@ status: closed
 priority: low
 labels:
     - feature
+relations:
+    related-to:
+        - 68
 created: "2026-12-07"
-updated: "2026-12-08"
+updated: "2026-12-12"
 closed: "2026-12-08"
 ---
 
