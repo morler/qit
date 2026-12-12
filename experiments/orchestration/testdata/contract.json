@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "echo-json-domain",
+      "mode": "call",
+      "requests": [
+        {
+          "tool": "echo",
+          "args": {
+            "value": {
+              "null": null,
+              "flags": [
+                true,
+                false
+              ],
+              "empty": [],
+              "object": {},
+              "unicode": "你好🧪é",
+              "numbers": [
+                9007199254740991,
+                -9007199254740991,
+                1.25,
+                0
+              ]
+            }
+          }
+        }
+      ],
+      "results": [
+        {
+          "ok": true,
+          "value": {
+            "null": null,
+            "flags": [
+              true,
+              false
+            ],
+            "empty": [],
+            "object": {},
+            "unicode": "你好🧪é",
+            "numbers": [
+              9007199254740991,
+              -9007199254740991,
+              1.25,
+              0
+            ]
+          }
+        }
+      ],
+      "started": [
+        0
+      ],
+      "marks": []
+    },
+    {
+      "name": "empty-batch",
+      "mode": "run-all",
+      "requests": [],
+      "results": [],
+      "started": [],
+      "marks": []
+    },
+    {
+      "name": "construct-only",
+      "mode": "task",
+      "requests": [
+        {
+          "tool": "missing",
+          "args": {}
+        },
+        {
+          "tool": "mark",
+          "args": {
+            "id": "never"
+          }
+        }
+      ],
+      "started": [],
+      "marks": [],
+      "results": []
+    },
+    {
+      "name": "duplicate-and-partial-failure",
+      "mode": "run-all",
+      "requests": [
+        {
+          "tool": "mark",
+          "args": {
+            "id": "same"
+          }
+        },
+        {
+          "tool": "fail",
+          "args": {
+            "reason": "expected"
+          }
+        },
+        {
+          "tool": "mark",
+          "args": {
+            "id": "same"
+          }
+        },
+        {
+          "tool": "missing",
+          "args": {}
+        },
+        {
+          "tool": "echo",
+          "args": {}
+        }
+      ],
+      "results": [
+        {
+          "ok": true,
+          "value": "same"
+        },
+        {
+          "ok": false,
+          "error": {
+            "code": "tool-failure",
+            "message": "expected"
+          }
+        },
+        {
+          "ok": true,
+          "value": "same"
+        },
+        {
+          "ok": false,
+          "error": {
+            "code": "unknown-tool"
+          }
+        },
+        {
+          "ok": false,
+          "error": {
+            "code": "invalid-args"
+          }
+        }
+      ],
+      "started": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "marks": [
+        "same",
+        "same"
+      ]
+    },
+    {
+      "name": "unsafe-integer",
+      "mode": "call",
+      "requests": [
+        {
+          "tool": "echo",
+          "args": {
+            "value": 9007199254740992
+          }
+        }
+      ],
+      "error": "invalid-request",
+      "started": [],
+      "marks": []
+    },
+    {
+      "name": "args-must-be-object",
+      "mode": "call",
+      "requests": [
+        {
+          "tool": "echo",
+          "args": []
+        }
+      ],
+      "error": "invalid-request",
+      "started": [],
+      "marks": []
+    },
+    {
+      "name": "check-entire-batch",
+      "mode": "run-all",
+      "requests": [
+        {
+          "tool": "mark",
+          "args": {
+            "id": "never"
+          }
+        },
+        null
+      ],
+      "error": "invalid-request",
+      "started": [],
+      "marks": []
+    },
+    {
+      "name": "batch-over-budget",
+      "mode": "run-all",
+      "limits": {
+        "calls": 1
+      },
+      "requests": [
+        {
+          "tool": "mark",
+          "args": {
+            "id": "never"
+          }
+        },
+        {
+          "tool": "echo",
+          "args": {
+            "value": null
+          }
+        }
+      ],
+      "error": "call-limit",
+      "started": [],
+      "marks": []
+    }
+  ],
+  "languageCases": [
+    {
+      "name": "reject-function",
+      "mode": "call",
+      "request": {
+        "tool": "echo",
+        "valueSource": {
+          "jsvm": "() => 1",
+          "elps": "(lambda () 1)"
+        }
+      },
+      "error": "invalid-request",
+      "started": [],
+      "marks": []
+    }
+  ]
+}

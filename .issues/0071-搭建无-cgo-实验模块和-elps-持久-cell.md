@@ -1,7 +1,7 @@
 ---
 id: 71
 title: 搭建无 cgo 实验模块和 ELPS 持久 cell
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -14,6 +14,7 @@ relations:
         - 69
 created: "2026-12-12"
 updated: "2026-12-12"
+closed: "2026-12-12"
 ---
 
 ## 范围
