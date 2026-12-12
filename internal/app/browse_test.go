@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -182,7 +183,7 @@ func TestBrowseCancelsBlockedIO(t *testing.T) {
 					}
 				}()
 				start := time.Now()
-				if path, ok := browseWith(ed, dir, nil, fs, browseDirTimeout); ok || path != "" {
+				if path, ok := browseWith(ed, dir, nil, fs, browseDirTimeout, make(chan struct{}, 1)); ok || path != "" {
 					t.Fatalf("canceled browse returned %q, %v", path, ok)
 				}
 				if time.Since(start) != 0 {
@@ -222,8 +223,76 @@ func TestBrowseTimeoutKeepsCurrentDirectory(t *testing.T) {
 			}
 			ed.T.Keys <- ui.Key{Kind: ui.KeyEnter}
 		}()
-		if path, ok := browseWith(ed, dir, nil, fs, browseDirTimeout); !ok || path != "a.txt" {
+		if path, ok := browseWith(ed, dir, nil, fs, browseDirTimeout, make(chan struct{}, 1)); !ok || path != "a.txt" {
 			t.Fatalf("after timed-out navigation got %q, %v; want a.txt", path, ok)
+		}
+	})
+}
+
+func TestBrowseBusySlots(t *testing.T) {
+	t.Parallel()
+	dir := browseTree(t)
+	out, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	synctest.Test(t, func(t *testing.T) {
+		keys := make(chan ui.Key, 8)
+		ed := ui.NewEditor(&ui.Terminal{Keys: keys}, ui.NewPrinter(out), "")
+		slots := make(chan struct{}, 4)
+		started := make(chan struct{}, cap(slots)+1)
+		release := make(chan struct{})
+		releaseReads := sync.OnceFunc(func() {
+			close(release)
+			synctest.Wait()
+		})
+		defer releaseReads()
+		fs := browseFS{func(p string) ([]os.DirEntry, error) {
+			started <- struct{}{}
+			<-release
+			return os.ReadDir(p)
+		}, os.Stat}
+		readOutput := func() string {
+			b, err := os.ReadFile(out.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		cancelAfter := func(delay time.Duration) {
+			go func() {
+				<-time.After(delay)
+				keys <- ui.Key{Kind: ui.KeyEsc}
+			}()
+		}
+		for range cap(slots) {
+			cancelAfter(browseDirTimeout + time.Nanosecond)
+			browseWith(ed, dir, nil, fs, browseDirTimeout, slots)
+		}
+		if len(started) != 4 || !strings.Contains(readOutput(), "directory listing timed out") {
+			t.Fatalf("want four timed-out reads still running, got %d reads", len(started))
+		}
+		done := make(chan struct{})
+		go func() {
+			browseWith(ed, dir, nil, fs, browseDirTimeout, slots)
+			close(done)
+		}()
+		synctest.Wait()
+		if !strings.Contains(readOutput(), "directory listing busy; try again") || len(started) != 4 {
+			t.Errorf("want immediate busy notice and no extra read; reads=%d", len(started))
+		}
+		keys <- ui.Key{Kind: ui.KeyEsc}
+		<-done
+		releaseReads()
+		if len(slots) != 0 {
+			t.Fatalf("slots not released after reads finished: %d", len(slots))
+		}
+		for _, k := range append(runes("a.txt"), ui.Key{Kind: ui.KeyEnter}) {
+			keys <- k
+		}
+		if path, ok := browseWith(ed, dir, nil, fs, browseDirTimeout, slots); !ok || path != "a.txt" {
+			t.Fatalf("after recovery got %q, %v; want a.txt", path, ok)
 		}
 	})
 }

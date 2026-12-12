@@ -20,7 +20,7 @@ type PickList struct {
 	Prompt string
 	Items  []PickItem
 	Status string
-	Load   func(context.Context) func() *PickList
+	Load   func(context.Context) (func() *PickList, string)
 }
 
 type PickOptions struct {
@@ -183,8 +183,15 @@ func (in *pickInput) load(list *PickList, timeout time.Duration, loading func())
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	result := make(chan func() *PickList, 1)
-	go func() { result <- list.Load(ctx) }()
+	type loadResult struct {
+		apply  func() *PickList
+		status string
+	}
+	result := make(chan loadResult, 1)
+	go func() {
+		apply, status := list.Load(ctx)
+		result <- loadResult{apply, status}
+	}()
 	loading()
 	timedOut := func() (*PickList, string, bool) {
 		in.queued = nil
@@ -202,14 +209,14 @@ func (in *pickInput) load(list *PickList, timeout time.Duration, loading func())
 		select {
 		case <-ctx.Done():
 			return timedOut()
-		case apply := <-result:
+		case loaded := <-result:
 			if ctx.Err() != nil {
 				return timedOut()
 			}
-			if apply == nil {
-				return nil, "", false
+			if loaded.apply == nil {
+				return nil, loaded.status, false
 			}
-			return apply(), "", false
+			return loaded.apply(), "", false
 		case <-in.editor.Interrupt:
 			in.queued = nil
 			return nil, "", true

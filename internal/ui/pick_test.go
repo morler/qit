@@ -208,12 +208,12 @@ func TestPickLoadTimesOutBeforeIOFinishes(t *testing.T) {
 		in := pickInput{editor: pickEditor(t)}
 		release := make(chan struct{})
 		defer close(release)
-		list := &PickList{Load: func(context.Context) func() *PickList {
+		list := &PickList{Load: func(context.Context) (func() *PickList, string) {
 			<-release
 			return func() *PickList {
 				t.Error("late result applied")
 				return &PickList{Items: items("late")}
-			}
+			}, ""
 		}}
 		start := time.Now()
 		loaded, status, canceled := in.load(list, time.Second, func() {})

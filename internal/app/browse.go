@@ -25,10 +25,10 @@ type browseFS struct {
 var browseSlots = make(chan struct{}, 4)
 
 func browse(ed *ui.Editor, cwd string, onSpace func(string)) (string, bool) {
-	return browseWith(ed, cwd, onSpace, browseFS{os.ReadDir, os.Stat}, browseDirTimeout)
+	return browseWith(ed, cwd, onSpace, browseFS{os.ReadDir, os.Stat}, browseDirTimeout, browseSlots)
 }
 
-func browseWith(ed *ui.Editor, cwd string, onSpace func(string), fs browseFS, timeout time.Duration) (string, bool) {
+func browseWith(ed *ui.Editor, cwd string, onSpace func(string), fs browseFS, timeout time.Duration, slots chan struct{}) (string, bool) {
 	var items []ui.PickItem
 	dir := cwd
 	list := func(d string, check bool) *ui.PickList {
@@ -36,22 +36,22 @@ func browseWith(ed *ui.Editor, cwd string, onSpace func(string), fs browseFS, ti
 		if rel := relPath(cwd, d); rel != "." {
 			prefix += strings.TrimSuffix(rel, "/") + "/"
 		}
-		return &ui.PickList{Prompt: prefix, Load: func(ctx context.Context) func() *ui.PickList {
+		return &ui.PickList{Prompt: prefix, Load: func(ctx context.Context) (func() *ui.PickList, string) {
 			select {
-			case browseSlots <- struct{}{}:
-				defer func() { <-browseSlots }()
-			case <-ctx.Done():
-				return nil
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			default:
+				return nil, "directory listing busy; try again"
 			}
 			if ctx.Err() != nil || (check && !fs.isDir(d)) {
-				return nil
+				return nil, ""
 			}
 			entries := fs.list(ctx, d)
 			return func() *ui.PickList {
 				dir, items = d, entries.Items
 				entries.Prompt = prefix
 				return entries
-			}
+			}, ""
 		}}
 	}
 	resolve := func(q string) *ui.PickList {
