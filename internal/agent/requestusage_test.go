@@ -64,6 +64,39 @@ func TestRequestPrefixMeasuresToolResults(t *testing.T) {
 	check("changed", 0, 3+logBytes/4, 1, logBytes)
 }
 
+func TestRequestPrefixAndMessageTokenRounding(t *testing.T) {
+	t.Parallel()
+	const imageTokens = 50 * 33
+	img := llm.Block{Type: llm.BlockImage, Width: 1400, Height: 900, Data: strings.Repeat("AAAA", 100)}
+	msg := llm.Message{Role: llm.RoleAssistant, Blocks: []llm.Block{
+		{Type: llm.BlockText, Text: "你好!"},
+		{Type: llm.BlockReasoning, Raw: []byte("1234567")},
+		{Type: llm.BlockToolUse, Input: []byte(`{"x":1}`)},
+		img,
+		{Type: llm.BlockToolResult, Images: []llm.Block{img}},
+	}}
+	const wantMessage = 5 + 2*imageTokens
+	if got := msgTokens(msg); got != wantMessage {
+		t.Errorf("message tokens = %d, want %d", got, wantMessage)
+	}
+	var prefix requestPrefix
+	var d llm.RequestUsage
+	req := llm.Request{Messages: []llm.Message{msg}}
+	prefix.measure(live{}, req, nil, &d)
+	for i, want := range []int{1, 1, 1, imageTokens, imageTokens} {
+		if got := prefix.blocks[i].tokens; got != want {
+			t.Errorf("block %d tokens = %d, want %d", i, got, want)
+		}
+	}
+	d = llm.RequestUsage{}
+	prefix.measure(live{}, req, nil, &d)
+	const wantShared = 3 + 2*imageTokens
+	if d.EstimatedInputAfter != wantMessage || d.EstimatedInputBefore != wantMessage || d.SharedPrefixTokens != wantShared {
+		t.Errorf("estimates before/after = %d/%d, shared = %d; want %d/%d, shared %d",
+			d.EstimatedInputBefore, d.EstimatedInputAfter, d.SharedPrefixTokens, wantMessage, wantMessage, wantShared)
+	}
+}
+
 func TestRequestUsageCountsRetryLayers(t *testing.T) {
 	old := llm.Sleep
 	llm.Sleep = func(ctx context.Context, _ time.Duration) error { return ctx.Err() }

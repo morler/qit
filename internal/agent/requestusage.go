@@ -84,7 +84,7 @@ func measureBlock(h *maphash.Hash, role llm.Role, b llm.Block) requestBlock {
 	for _, img := range b.Images {
 		hashFields(h, img.MediaType, img.Data)
 	}
-	return requestBlock{hash: h.Sum64(), tokens: (blockChars([]llm.Block{b}) + len(b.Raw) + len(b.Input)) / 4}
+	return requestBlock{hash: h.Sum64(), tokens: blocksTokens(b)}
 }
 
 func (p requestPrefix) compare(next requestPrefix) (string, int) {

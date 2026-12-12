@@ -167,8 +167,12 @@ func withoutReasoning(m llm.Message) llm.Message {
 }
 
 func msgTokens(m llm.Message) int {
-	n := blockChars(m.Blocks)
-	for _, b := range m.Blocks {
+	return blocksTokens(m.Blocks...)
+}
+
+func blocksTokens(blocks ...llm.Block) int {
+	n := blockChars(blocks)
+	for _, b := range blocks {
 		n += len(b.Input) + len(b.Raw)
 	}
 	return n / 4
