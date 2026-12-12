@@ -16,12 +16,23 @@ func TestSubagentSoftWaitExpiresWhileRunning(t *testing.T) {
 		k := newCellKit(t, Subagent([]config.SubagentChoice{{Name: "fast"}}), SubagentStatus(), SubagentCancel())
 		t.Cleanup(k.env.Subagents.KillAll)
 		started := make(chan struct{}, 1)
-		gate := make(chan struct{})
-		k.env.Subagent = func(_ context.Context, _ SubagentTask, _ func(string), child func(string)) (string, error) {
+		checkpoint, gate := make(chan struct{}), make(chan struct{})
+		k.env.Subagent = func(ctx context.Context, _ SubagentTask, progress func(string), child func(string)) (string, error) {
 			child("child-1")
+			progress("workflow 0/2 done · Inspect")
 			started <- struct{}{}
-			<-gate
-			return "the final report", nil
+			select {
+			case <-checkpoint:
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+			progress("workflow 1/2 done · Verify")
+			select {
+			case <-gate:
+				return "the final report", nil
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
 		}
 		got := make(chan Result, 1)
 		go func() {
@@ -37,11 +48,32 @@ func TestSubagentSoftWaitExpiresWhileRunning(t *testing.T) {
 		if n := len(s.Tasks()); n != 1 {
 			t.Fatalf("expiry created %d task records", n)
 		}
+		assertBackground := func(want string) {
+			t.Helper()
+			select {
+			case <-s.BackgroundChanged():
+			default:
+				t.Fatal("no background display event")
+			}
+			if got := strings.Join(s.BackgroundProgress(), "\n"); got != want {
+				t.Fatalf("background rows %q, want %q", got, want)
+			}
+		}
+		assertBackground("subagent #1 · workflow 0/2 done · Inspect")
+		close(checkpoint)
+		synctest.Wait()
+		assertBackground("subagent #1 · workflow 1/2 done · Verify")
 		if s.HasNotices() {
 			t.Fatal("a running task posted a notice")
 		}
+		select {
+		case <-s.Changed():
+			t.Fatal("progress woke the parent turn")
+		default:
+		}
 		close(gate)
 		synctest.Wait()
+		assertBackground("")
 		k.want(`return (await subagent_status(1)).report`, "the final report")
 		n := s.TakeNotices()
 		if len(n) != 1 || n[0].ID != 1 || n[0].Status != "completed" {

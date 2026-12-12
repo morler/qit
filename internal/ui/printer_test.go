@@ -166,6 +166,112 @@ func TestPrinterRunCodeCap(t *testing.T) {
 	}
 }
 
+func TestPrinterBackgroundProgressKeepsCursor(t *testing.T) {
+	t.Parallel()
+	p, out := testPrinter(t, true)
+	line := "#1 workflow 0/2 done · Inspect"
+	p.SetBackgroundProgress(func() []string { return []string{line} })
+	p.SetPrompt(threeRows, func(int) string { return "" })
+	if got := stripANSI(out()); !strings.Contains(got, line) || !strings.HasSuffix(out(), "\x1b[2A\r\x1b[3C") {
+		t.Fatalf("initial prompt: %q", out())
+	}
+	line = "#1 workflow 1/2 done · Verify"
+	before := len(out())
+	p.RefreshBackgroundProgress()
+	if got := out()[before:]; !strings.Contains(got, line) || !strings.HasSuffix(got, "\x1b[2A\r\x1b[3C") {
+		t.Fatalf("refreshed prompt: %q", got)
+	}
+	old, final := p.SetPrompt(func(int, int) Frame { return Frame{Rows: []string{"picker"}} }, nil)
+	before = len(out())
+	line = "#1 workflow 2/2 done"
+	p.RefreshBackgroundProgress()
+	if got := out()[before:]; got != "" {
+		t.Fatalf("refreshed picker: %q", got)
+	}
+	p.SetPrompt(old, final)
+	if got := out()[before:]; !strings.Contains(got, line) {
+		t.Fatalf("restored prompt: %q", got)
+	}
+	before = len(out())
+	line = ""
+	p.RefreshBackgroundProgress()
+	if got := out()[before:]; strings.Contains(got, "workflow") || !strings.HasSuffix(got, "\x1b[1A\r\x1b[3C") {
+		t.Fatalf("after completion: %q", got)
+	}
+}
+
+func TestPrinterBackgroundProgressNoTTY(t *testing.T) {
+	t.Parallel()
+	p, out := testPrinter(t, false)
+	p.SetBackgroundProgress(func() []string { return []string{"#1 working"} })
+	p.RefreshBackgroundProgress()
+	p.SetBackgroundProgress(nil)
+	if got := out(); got != "" {
+		t.Errorf("no TTY must write nothing: %q", got)
+	}
+}
+
+func TestPrinterBackgroundProgressStatus(t *testing.T) {
+	t.Parallel()
+	p, _ := testPrinter(t, false)
+	p.SetBackgroundProgress(func() []string {
+		return []string{"", strings.Repeat("x", 120), "#2 explore done", "tail \n"}
+	})
+	f := p.footerFrame(40, 24)
+	if len(f.Rows) != 3 {
+		t.Fatalf("rows %q", f.Rows)
+	}
+	for _, row := range f.Rows {
+		if VisibleLen(row) > 39 {
+			t.Errorf("row wider than footer: %q", row)
+		}
+	}
+	if !strings.Contains(f.Rows[0], strings.Repeat("x", 36)) || strings.Contains(f.Rows[0], strings.Repeat("x", 38)) {
+		t.Errorf("long row not truncated to width: %q", f.Rows[0])
+	}
+	if !strings.Contains(f.Rows[1], "#2 explore done") || !strings.HasSuffix(f.Rows[2], "tail") {
+		t.Errorf("rows %q", f.Rows)
+	}
+	p.SetBackgroundProgress(nil)
+	if f := p.footerFrame(40, 24); len(f.Rows) != 0 {
+		t.Errorf("empty tasks must remove the rows: %q", f.Rows)
+	}
+}
+
+func TestPrinterBackgroundProgressDraft(t *testing.T) {
+	t.Parallel()
+	p, _ := testPrinter(t, false)
+	p.ToolStart("r.1", "subagent review/high review changes")
+	p.ToolProgress("r.1", "workflow 1/3 done · Verify › bash go test")
+	p.SetDraft("queued question")
+	p.SetBackgroundProgress(func() []string { return []string{"#1 workflow 2/2 done · Report › write"} })
+	f := p.footerFrame(80, 24)
+	if !strings.Contains(f.Rows[f.Row], "queued question") {
+		t.Fatalf("draft row %q", f.Rows)
+	}
+	if !strings.Contains(f.Rows[2], "review/high") {
+		t.Errorf("sync subagent row lost: %q", f.Rows)
+	}
+	if !strings.Contains(f.Rows[3], "#1 workflow 2/2 done") {
+		t.Errorf("background row %q", f.Rows)
+	}
+	p.SetBackgroundProgress(nil)
+	p.SetDraft("")
+}
+
+func TestPrinterBackgroundProgressNarrowTerminal(t *testing.T) {
+	t.Parallel()
+	p, _ := testPrinter(t, false)
+	p.SetBackgroundProgress(func() []string { return []string{"#1 workflow 2/2 done · Report › write summary"} })
+	f := p.footerFrame(12, 24)
+	if len(f.Rows) != 1 || VisibleLen(f.Rows[0]) > 11 {
+		t.Fatalf("rows %q", f.Rows)
+	}
+	if got := stripANSI(f.Rows[0]); !strings.HasSuffix(got, "…") {
+		t.Errorf("narrow row not cut: %q", got)
+	}
+}
+
 func TestPrinterRunCodeLongLineKeepsStatus(t *testing.T) {
 	p, out := testPrinter(t, true)
 	long := strings.Repeat("x", 300)

@@ -123,7 +123,10 @@ func (r *repl) run() error {
 		r.editor.OnAt = r.filePicker
 	}
 	r.editor.OnCopyID = func() { r.report(r.copyAnswer("id")) }
-	r.editor.Wake = r.wakeSignals()
+	stopWake := make(chan struct{})
+	defer close(stopWake)
+	r.display.SetBackgroundProgress(r.agent.Subagents().BackgroundProgress)
+	r.editor.Wake = r.wakeSignals(stopWake)
 	r.editor.Woken = func() bool { return r.agent.Jobs().Exited() || r.agent.Subagents().Exited() }
 	r.handleSignals()
 	r.handleResize()
@@ -170,7 +173,7 @@ func (r *repl) run() error {
 	}
 }
 
-func (r *repl) wakeSignals() <-chan struct{} {
+func (r *repl) wakeSignals(stop <-chan struct{}) <-chan struct{} {
 	wake := make(chan struct{}, 1)
 	go func() {
 		defer ui.CleanupOnPanic()
@@ -178,6 +181,11 @@ func (r *repl) wakeSignals() <-chan struct{} {
 			select {
 			case <-r.agent.Jobs().Changed():
 			case <-r.agent.Subagents().Changed():
+			case <-r.agent.Subagents().BackgroundChanged():
+				r.display.RefreshBackgroundProgress()
+				continue
+			case <-stop:
+				return
 			}
 			select {
 			case wake <- struct{}{}:

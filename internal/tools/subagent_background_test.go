@@ -42,10 +42,16 @@ func TestSubagentBackgroundDispatchAndCancel(t *testing.T) {
 		k.want(`const second = await subagent("second", {background: true}); return second.status`, "queued")
 		synctest.Wait()
 		k.env.NewTurn()
+		if got := k.env.Subagents.BackgroundProgress(); !slices.Equal(got, []string{"subagent #1 · running", "subagent #2 · queued"}) {
+			t.Fatalf("background rows: %q", got)
+		}
 		k.want(`const a = await subagent_status(first.id); const b = await subagent_status(second.id); return [a.status, a.child_session_id, b.status].join(":")`, "running:child-first:queued")
 		k.want(`const stopped = await subagent_cancel(second.id); return stopped.status + ":" + typeof stopped.child_session_id`, "canceled:undefined")
 		k.want(`const stopped = await subagent_cancel(first.id); return stopped.status + ":" + typeof stopped.report`, "canceled:undefined")
 		k.want(`return (await subagent_cancel(first.id)).status`, "canceled")
+		if got := k.env.Subagents.BackgroundProgress(); len(got) != 0 {
+			t.Fatalf("canceled tasks left background rows: %q", got)
+		}
 		if k.env.Subagents.HasNotices() || k.env.Subagents.Exited() {
 			t.Fatal("a canceled task posted a notice")
 		}

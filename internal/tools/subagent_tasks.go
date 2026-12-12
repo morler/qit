@@ -60,23 +60,24 @@ type subagentNotice struct {
 }
 
 type Subagents struct {
-	mu         sync.Mutex
-	used       int
-	seq        int
-	stopping   bool
-	live       map[int]*subagentTaskInfo
-	slots      map[string]*profileSlots
-	notices    []subagentNotice
-	changed    chan struct{}
-	now        func() time.Time
-	stallAfter time.Duration
-	hardLimit  time.Duration
+	mu                sync.Mutex
+	used              int
+	seq               int
+	stopping          bool
+	live              map[int]*subagentTaskInfo
+	slots             map[string]*profileSlots
+	notices           []subagentNotice
+	changed           chan struct{}
+	backgroundChanged chan struct{}
+	now               func() time.Time
+	stallAfter        time.Duration
+	hardLimit         time.Duration
 }
 
 const subagentProgressLen = 160
 
 func NewSubagents() *Subagents {
-	return &Subagents{live: map[int]*subagentTaskInfo{}, slots: map[string]*profileSlots{}, changed: make(chan struct{}, 1), now: time.Now}
+	return &Subagents{live: map[int]*subagentTaskInfo{}, slots: map[string]*profileSlots{}, changed: make(chan struct{}, 1), backgroundChanged: make(chan struct{}, 1), now: time.Now}
 }
 
 func (s *Subagents) SetStallAfter(d time.Duration) {
@@ -128,6 +129,7 @@ func (s *Subagents) newTask(parent context.Context, callID, profile string, back
 		gone:       make(chan struct{}),
 	}
 	s.live[info.id] = info
+	s.signalBackground(info)
 	return ctx, info
 }
 
@@ -184,6 +186,7 @@ func (s *Subagents) run(ctx context.Context, run SubagentFunc, info *subagentTas
 		return canceledReport()
 	}
 	info.running, info.status = true, subagentRunning
+	s.signalBackground(info)
 	s.mu.Unlock()
 	answer, err := run(ctx, task, s.track(info, progress), func(childID string) { s.bindChild(info, childID) })
 	return reportFor(answer, err)
@@ -218,7 +221,11 @@ func (s *Subagents) track(info *subagentTaskInfo, progress func(string)) func(st
 		s.mu.Lock()
 		if s.live[info.id] == info && !info.settled && info.running {
 			info.lastActivity = s.now()
-			info.progress = OneLine(text, subagentProgressLen)
+			line := OneLine(text, subagentProgressLen)
+			if info.progress != line {
+				info.progress = line
+				s.signalBackground(info)
+			}
 		}
 		s.mu.Unlock()
 		if progress != nil {
@@ -242,6 +249,7 @@ func (s *Subagents) detach(info *subagentTaskInfo) (SubagentTaskInfo, bool) {
 		return SubagentTaskInfo{}, false
 	}
 	info.background = true
+	s.signalBackground(info)
 	return s.info(info), true
 }
 
@@ -302,6 +310,7 @@ func (s *Subagents) finish(ctx context.Context, info *subagentTaskInfo, report s
 	info.report = report
 	info.cancel()
 	close(info.gone)
+	s.signalBackground(info)
 	if info.background && (!info.canceled || info.status == subagentTimedOut) {
 		s.notices = append(s.notices, subagentNotice{ID: info.id, Status: string(info.status), Text: subagentNoticeText(info.id, info.status)})
 		select {
@@ -321,6 +330,39 @@ func subagentNoticeText(id int, status subagentState) string {
 }
 
 func (s *Subagents) Changed() <-chan struct{} { return s.changed }
+
+func (s *Subagents) BackgroundChanged() <-chan struct{} { return s.backgroundChanged }
+
+func (s *Subagents) signalBackground(info *subagentTaskInfo) {
+	if info.background {
+		select {
+		case s.backgroundChanged <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (s *Subagents) BackgroundProgress() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ids []int
+	for id, info := range s.live {
+		if info.background && !info.settled {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	var rows []string
+	for _, id := range ids {
+		info := s.live[id]
+		text := info.progress
+		if text == "" {
+			text = string(info.status)
+		}
+		rows = append(rows, fmt.Sprintf("subagent #%d · %s", id, text))
+	}
+	return rows
+}
 
 func (s *Subagents) HasNotices() bool {
 	s.mu.Lock()

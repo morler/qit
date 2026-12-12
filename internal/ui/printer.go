@@ -44,6 +44,7 @@ type Printer struct {
 	running     map[string]*toolState
 	order       []string
 	draft       string
+	background  func() []string
 	frame       int
 	ticking     bool
 	stopTick    chan struct{}
@@ -187,20 +188,71 @@ func (p *Printer) frameSeq(f Frame, width int) string {
 
 func (p *Printer) footerFrame(width, height int) Frame {
 	if p.promptDraw != nil {
-		return p.promptDraw(width, height)
-	}
-	status := p.statusText()
-	rows := p.subagentRows(width, max(0, height-5))
-	if p.draft != "" {
-		f := p.draftFrame(status, width, height-len(rows))
+		if p.promptFinal == nil {
+			return p.promptDraw(width, height)
+		}
+		rows := p.backgroundProgressRows(width, height-4)
+		f := p.promptDraw(width, height-len(rows))
 		f.Rows = append(f.Rows, rows...)
 		return f
 	}
-	if status == "" {
+	status := p.statusText()
+	limit := max(0, height-5)
+	bg := p.backgroundProgressRows(width, limit)
+	rows := p.subagentRows(width, limit-len(bg))
+	if p.draft != "" {
+		f := p.draftFrame(status, width, height-len(rows)-len(bg))
+		f.Rows = append(f.Rows, rows...)
+		f.Rows = append(f.Rows, bg...)
+		return f
+	}
+	if status == "" && len(bg) == 0 {
 		return Frame{}
 	}
+	var top []string
 	row := truncateVisible(status, width-1)
-	return Frame{Rows: append([]string{row}, rows...), Col: VisibleLen(row)}
+	if status != "" {
+		top = append(top, row)
+	}
+	return Frame{Rows: append(top, append(rows, bg...)...), Col: VisibleLen(row)}
+}
+
+func (p *Printer) backgroundProgressRows(width, limit int) []string {
+	if p.background == nil || limit <= 0 {
+		return nil
+	}
+	var rows []string
+	for _, line := range p.background() {
+		if len(rows) >= min(8, limit) {
+			break
+		}
+		line = lastLine(Sanitize(line))
+		if line == "" {
+			continue
+		}
+		rows = append(rows, p.Color(Dim, truncateVisible("  "+line, width-1)))
+	}
+	return rows
+}
+
+func (p *Printer) SetBackgroundProgress(fn func() []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.background = fn
+	p.refreshBackgroundProgress()
+}
+
+func (p *Printer) RefreshBackgroundProgress() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.refreshBackgroundProgress()
+}
+
+func (p *Printer) refreshBackgroundProgress() {
+	if !p.TTY || !p.footerShown && len(p.running) == 0 && p.draft == "" || p.promptDraw != nil && p.promptFinal == nil {
+		return
+	}
+	p.redraw()
 }
 
 func (p *Printer) subagentRows(width, limit int) []string {
@@ -614,7 +666,7 @@ func (p *Printer) RenderPrompt() {
 	}
 	clear := p.clearSeq()
 	w, h := p.size()
-	_, _ = p.out.WriteString(clear + p.frameSeq(p.promptDraw(w, h), w))
+	_, _ = p.out.WriteString(clear + p.frameSeq(p.footerFrame(w, h), w))
 }
 
 func (p *Printer) Redraw() {
