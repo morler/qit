@@ -40,6 +40,14 @@
 // the ones still suspended and drop queued jobs. The zero Value is the number
 // 0, not undefined: host functions should return Undefined() explicitly.
 // Interrupt, AbandonPending and Close do not guarantee resource disposal.
+// ProtocolValue copies plain data without invoking getters or other JavaScript.
+// It validates the VM representation, not source text: it cannot recover
+// lone surrogates or duplicate keys that the engine has already replaced or
+// collapsed. ProtocolSequence copies a dense array with no extra own
+// properties, leaving element validation to the embedder. Protocol handles
+// carry an opaque Go payload without exposing it to JavaScript. Embedders
+// should check that a handle belongs to the current session before using it.
+// NewProtocolPromise settles host data directly, without thenable lookup.
 //
 // # Limits
 //

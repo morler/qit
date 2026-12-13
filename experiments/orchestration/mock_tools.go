@@ -30,7 +30,7 @@ type MockCell struct {
 	host *MockSession
 	ctx  context.Context
 	id   string
-	used int
+	used *int
 }
 
 type Description struct {
@@ -77,7 +77,7 @@ func NewMockSession(id string, limits MockLimits) (*MockSession, error) {
 }
 
 func (s *MockSession) NewCell(ctx context.Context, id string) *MockCell {
-	return &MockCell{host: s, ctx: ctx, id: id}
+	return &MockCell{host: s, ctx: ctx, id: id, used: new(int)}
 }
 
 func (s *MockSession) Trace() []TraceEvent {
@@ -132,6 +132,14 @@ func (c *MockCell) Call(tool string, args any) (Result, error) {
 }
 
 func (c *MockCell) RunAll(tasks []*Description) ([]Result, error) {
+	calls, err := c.prepareBatch(tasks)
+	if err != nil {
+		return nil, err
+	}
+	return c.runBatch(calls)
+}
+
+func (c *MockCell) prepareBatch(tasks []*Description) ([]mockCall, error) {
 	if err := context.Cause(c.ctx); err != nil {
 		return nil, err
 	}
@@ -140,10 +148,10 @@ func (c *MockCell) RunAll(tasks []*Description) ([]Result, error) {
 			return nil, &ProtocolError{"invalid-request", "expected a task from this session"}
 		}
 	}
-	calls, err := c.reserve(tasks)
-	if err != nil {
-		return nil, err
-	}
+	return c.reserve(tasks)
+}
+
+func (c *MockCell) runBatch(calls []mockCall) ([]Result, error) {
 	delivered := false
 	defer func() {
 		if !delivered {
@@ -185,10 +193,10 @@ func (c *MockCell) reserve(tasks []*Description) ([]mockCall, error) {
 	if err := context.Cause(c.ctx); err != nil {
 		return nil, err
 	}
-	if len(tasks) > s.limit-c.used {
+	if len(tasks) > s.limit-*c.used {
 		return nil, &ProtocolError{"call-limit", "cell call budget exceeded"}
 	}
-	c.used += len(tasks)
+	*c.used += len(tasks)
 	calls := make([]mockCall, len(tasks))
 	for i, d := range tasks {
 		s.next++

@@ -1,7 +1,7 @@
 ---
 id: 75
 title: 实现 jsvm A/B 两组实验适配
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -14,7 +14,8 @@ relations:
     related-to:
         - 69
 created: "2026-12-12"
-updated: "2026-12-12"
+updated: "2026-12-13"
+closed: "2026-12-13"
 ---
 
 ## 范围

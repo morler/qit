@@ -2,11 +2,9 @@ package orchestration
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
-	"os"
 	"reflect"
 	"slices"
 	"strconv"
@@ -15,18 +13,6 @@ import (
 
 	"github.com/luthersystems/elps/lisp"
 )
-
-type elpsContractCase struct {
-	Name, Mode, Error string
-	Limits            MockLimits
-	Requests          []*struct {
-		Tool string
-		Args any
-	}
-	Results []map[string]any
-	Started []int
-	Marks   []string
-}
 
 func newELPSGroup(t *testing.T, host *MockSession, steps int64) *ELPSOrchestration {
 	t.Helper()
@@ -69,7 +55,7 @@ func elpsLiteral(v any) string {
 	}
 }
 
-func (tc elpsContractCase) source() string {
+func elpsContractSource(tc contractCase) string {
 	if tc.Mode == "call" {
 		req := tc.Requests[0]
 		return fmt.Sprintf("(vector (call %q %s))", req.Tool, elpsLiteral(req.Args))
@@ -91,89 +77,11 @@ func (tc elpsContractCase) source() string {
 
 func TestELPSSharedContract(t *testing.T) {
 	t.Parallel()
-	var fixture struct {
-		Cases         []elpsContractCase
-		LanguageCases []struct {
-			Name, Error string
-			Request     struct {
-				Tool        string
-				ValueSource map[string]string
-			}
-			Started []int
-			Marks   []string
-		}
-	}
-	data, err := os.ReadFile("testdata/contract.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range fixture.Cases {
-		t.Run(tc.Name, func(t *testing.T) {
-			t.Parallel()
-			host := mockHost(t, tc.Limits)
-			got, err := newELPSGroup(t, host, 100000).Eval(t.Context(), "fixture", tc.source())
-			if tc.Error != "" {
-				assertELPSProtocolError(t, got, err, tc.Error)
-			} else {
-				if err != nil {
-					t.Fatal(err)
-				}
-				results, ok := got.([]any)
-				if !ok || results == nil || len(results) != len(tc.Results) {
-					t.Fatalf("results = %#v; want %#v", got, tc.Results)
-				}
-				for i, want := range tc.Results {
-					if wantErr, ok := want["error"].(map[string]any); ok && wantErr["message"] == nil {
-						if result, ok := results[i].(map[string]any); ok {
-							if gotErr, ok := result["error"].(map[string]any); ok {
-								delete(gotErr, "message")
-							}
-						}
-					}
-					if !reflect.DeepEqual(results[i], want) {
-						t.Fatalf("result %d = %#v; want %#v", i, results[i], want)
-					}
-				}
-			}
-			assertELPSTrace(t, host, tc.Started, tc.Marks)
-		})
-	}
-	for _, tc := range fixture.LanguageCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			t.Parallel()
-			host := mockHost(t, MockLimits{})
-			src := fmt.Sprintf("(call %q (sorted-map %q %s))", tc.Request.Tool, "value", tc.Request.ValueSource["elps"])
-			got, err := newELPSGroup(t, host, 100000).Eval(t.Context(), "fixture", src)
-			assertELPSProtocolError(t, got, err, tc.Error)
-			assertELPSTrace(t, host, tc.Started, tc.Marks)
-		})
-	}
-}
-
-func assertELPSProtocolError(t *testing.T, got any, err error, code string) {
-	t.Helper()
-	var protocol *ProtocolError
-	if got != nil || !errors.As(err, &protocol) || protocol.Code != code {
-		t.Fatalf("result = %#v, error = %v; want %s", got, err, code)
-	}
-}
-
-func assertELPSTrace(t *testing.T, host *MockSession, started []int, marks []string) {
-	t.Helper()
-	var positions []int
-	trace := host.Trace()
-	for _, event := range trace {
-		if event.Kind == "start" {
-			positions = append(positions, event.Index)
-		}
-	}
-	slices.Sort(positions)
-	if !slices.Equal(positions, started) || !slices.Equal(host.Marks(), marks) || (len(started) == 0 && len(trace) != 0) {
-		t.Fatalf("trace = %+v, marks = %v; want starts %v and marks %v", trace, host.Marks(), started, marks)
-	}
+	testSharedContract(t, func(t *testing.T, host *MockSession) contractEval {
+		return newELPSGroup(t, host, 100000).Eval
+	}, elpsContractSource, func(tool string, values map[string]string) string {
+		return fmt.Sprintf("(call %q (sorted-map %q %s))", tool, "value", values["elps"])
+	})
 }
 
 func TestELPSSelectTasksAcrossCells(t *testing.T) {
@@ -192,7 +100,7 @@ func TestELPSSelectTasksAcrossCells(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertELPSTrace(t, host, nil, nil)
+	assertContractTrace(t, host, nil, nil)
 	got, err := group.Eval(t.Context(), "execute", `
  (set 'selected (select 'list (lambda (i) (not (equal? (nth names i) "mark"))) (vector 0 1 2)))
  (run-all (map 'list (lambda (i) (nth jobs i)) selected))`)
@@ -203,7 +111,7 @@ func TestELPSSelectTasksAcrossCells(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("results = %#v, err = %v; want %#v", got, err, want)
 	}
-	assertELPSTrace(t, host, []int{0, 1}, nil)
+	assertContractTrace(t, host, []int{0, 1}, nil)
 	var calls []TraceEvent
 	for _, event := range host.Trace() {
 		if event.Kind == "submit" {
@@ -224,14 +132,14 @@ func TestELPSCallLimitAndDuplicateTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := group.Eval(t.Context(), "over-budget", `(call "echo" (sorted-map "value" 0)) (run-all (list same same))`)
-	assertELPSProtocolError(t, got, err, "call-limit")
-	assertELPSTrace(t, host, []int{0}, nil)
+	assertContractProtocolError(t, got, err, "call-limit")
+	assertContractTrace(t, host, []int{0}, nil)
 	got, err = group.Eval(t.Context(), "next", `(run-all (list same same))`)
 	item := map[string]any{"ok": true, "value": "again"}
 	if err != nil || !reflect.DeepEqual(got, []any{item, item}) {
 		t.Fatalf("result = %#v, err = %v", got, err)
 	}
-	assertELPSTrace(t, host, []int{0, 0, 1}, []string{"again", "again"})
+	assertContractTrace(t, host, []int{0, 0, 1}, []string{"again", "again"})
 	got, err = group.Eval(t.Context(), "handled", `
 		(vector (call "echo" (sorted-map "value" 0))
 		        (handler-bind ((call-limit (lambda (condition message) "limited")))
@@ -241,7 +149,7 @@ func TestELPSCallLimitAndDuplicateTask(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("result = %#v, err = %v; want %#v", got, err, want)
 	}
-	assertELPSTrace(t, host, []int{0, 0, 0, 0, 1}, []string{"again", "again"})
+	assertContractTrace(t, host, []int{0, 0, 0, 0, 1}, []string{"again", "again"})
 	var submitted []any
 	for _, event := range host.Trace() {
 		if event.Cell == "handled" && event.Kind == "submit" && event.Tool == "echo" {
@@ -262,8 +170,8 @@ func TestELPSRejectsForeignDescription(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := b.Eval(t.Context(), "foreign", `(run-all (list foreign-task))`)
-	assertELPSProtocolError(t, got, err, "invalid-request")
-	assertELPSTrace(t, host, nil, nil)
+	assertContractProtocolError(t, got, err, "invalid-request")
+	assertContractTrace(t, host, nil, nil)
 }
 
 func TestELPSInvalidValuesAndRequests(t *testing.T) {
@@ -284,10 +192,10 @@ func TestELPSInvalidValuesAndRequests(t *testing.T) {
 	} {
 		t.Run(src, func(t *testing.T) {
 			got, err := group.Eval(t.Context(), "invalid", src)
-			assertELPSProtocolError(t, got, err, "invalid-request")
+			assertContractProtocolError(t, got, err, "invalid-request")
 		})
 	}
-	assertELPSTrace(t, host, nil, nil)
+	assertContractTrace(t, host, nil, nil)
 }
 
 func TestELPSCancelledWorkerDoesNotResumeLisp(t *testing.T) {

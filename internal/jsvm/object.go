@@ -27,6 +27,7 @@ const (
 	classString
 	classDate
 	classDisposableStack
+	classProtocolHandle
 )
 
 type propFlag uint8
