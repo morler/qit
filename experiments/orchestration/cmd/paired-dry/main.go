@@ -37,10 +37,31 @@ func run(args []string) error {
 			return orchestration.CheckPilotLog(f, ".")
 		}
 		return orchestration.CheckDryLog(f, ".", args[0] == "--check-fault-log")
+	case len(args) == 2 && args[0] == "--check-matrix-dry-log":
+		f, err := os.Open(args[1])
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		return orchestration.CheckPairedMatrixDry(f, ".")
+	case slices.Equal(args, []string{"--matrix-fixture"}):
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return orchestration.RunPairedMatrixFixture(ctx, os.Stdout, ".")
+	case slices.Equal(args, []string{"--matrix-dry"}):
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return orchestration.WritePairedMatrixDry(ctx, os.Stdout, ".")
+	case slices.Equal(args, []string{"--plan"}):
+		return orchestration.WritePairedPlan(os.Stdout, ".")
 	case slices.Equal(args, []string{"--basalt-pilot"}):
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return orchestration.BasaltPilot(ctx, os.Stdout, ".")
+	case len(args) == 3 && args[0] == "--profile-pilot" && args[2] == "--allow-model-requests":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return orchestration.ProfilePilot(ctx, os.Stdout, ".", args[1])
 	case slices.Equal(args, []string{"--strata-pilot"}):
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -54,7 +75,7 @@ func run(args []string) error {
 		defer stop()
 		return orchestration.DryRun(ctx, os.Stdout, ".", len(args) == 1)
 	default:
-		return errors.New("usage: paired-dry [--faults | --basalt-pilot | --strata-pilot | --local-pilot URL | --check-log FILE | --check-fault-log FILE | --check-pilot-log FILE] (run in experiments/orchestration)")
+		return errors.New("usage: paired-dry [--plan | --matrix-dry | --matrix-fixture | --check-matrix-dry-log FILE | --faults | --basalt-pilot | --strata-pilot | --profile-pilot {fast|reviewer} --allow-model-requests | --local-pilot URL | --check-log FILE | --check-fault-log FILE | --check-pilot-log FILE] (run in experiments/orchestration)")
 	}
 }
 
@@ -67,10 +88,13 @@ func worker(args []string) error {
 		_, err := fmt.Fprintln(os.Stdout, "ok")
 		return err
 	}
-	if len(args) == 4 && args[0] == "pilot" {
+	if len(args) == 4 && (args[0] == "pilot" || args[0] == "matrix-fixture") {
 		index, err := strconv.Atoi(args[3])
 		if err != nil {
 			return err
+		}
+		if args[0] == "matrix-fixture" {
+			return orchestration.PairedFixtureWorker(os.Stdin, os.Stdout, args[1], args[2], index)
 		}
 		return orchestration.PilotWorker(os.Stdin, os.Stdout, args[1], args[2], index)
 	}

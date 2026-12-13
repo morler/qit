@@ -20,7 +20,11 @@ func pilotCommand(ctx context.Context, sample drySample) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, self, "--launch", "pilot", sample.ID, sample.Group, fmt.Sprint(sample.Index))
+	mode := "pilot"
+	if sample.Matrix {
+		mode = "matrix-fixture"
+	}
+	cmd := exec.CommandContext(ctx, self, "--launch", mode, sample.ID, sample.Group, fmt.Sprint(sample.Index))
 	cmd.Env = []string{}
 	return cmd, nil
 }

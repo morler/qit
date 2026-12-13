@@ -25,10 +25,11 @@ const basaltModel = "Qwen4-35B-A3B"
 const basaltSamplePrefix = "basalt-pilot-"
 const strataModel = "Swift-Qwen4-35B-A3B"
 const strataSamplePrefix = "strata-pilot-"
+const profileSamplePrefix = "profile-pilot-"
 const pilotRepairSuffix = "-repair"
 
 func isLivePilotSample(id string) bool {
-	return strings.HasPrefix(id, basaltSamplePrefix) || strings.HasPrefix(id, strataSamplePrefix)
+	return strings.HasPrefix(id, basaltSamplePrefix) || strings.HasPrefix(id, strataSamplePrefix) || strings.HasPrefix(id, profileSamplePrefix)
 }
 
 type pilotStats struct {
@@ -170,7 +171,10 @@ func runPilotCells(ctx context.Context, model pilotModel, instructions string, s
 		if failedCell == cell.ID {
 			attempt += pilotRepairSuffix
 		}
-		prompt := pilotPrompts[sample.Index][i]
+		prompt := cell.Prompt
+		if !sample.Matrix {
+			prompt = pilotPrompts[sample.Index][i]
+		}
 		if feedback != "" {
 			prompt = feedback + "\n\n" + prompt
 		}

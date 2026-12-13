@@ -24,10 +24,14 @@ func (m pilotModel) requestChat(ctx context.Context, instructions string, input 
 	if err != nil {
 		return "", nil, "infrastructure-failure", nil
 	}
-	body, err := json.Marshal(map[string]any{
+	inputBody := map[string]any{
 		"model": m.snapshot, "messages": append([]json.RawMessage{system}, input...),
-		"reasoning_effort": "low", "max_tokens": 4096, "stream": false,
-	})
+		"max_tokens": 4096, "stream": false,
+	}
+	if m.effort != "" {
+		inputBody["reasoning_effort"] = m.effort
+	}
+	body, err := json.Marshal(inputBody)
 	if err != nil {
 		return "", nil, "infrastructure-failure", nil
 	}
@@ -35,8 +39,12 @@ func (m pilotModel) requestChat(ctx context.Context, instructions string, input 
 	if err != nil {
 		return "", nil, "infrastructure-failure", nil
 	}
+	if m.headers != nil {
+		req.Header = m.headers.Clone()
+	} else {
+		req.Header.Set("Authorization", "Bearer synthetic-pilot")
+	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer synthetic-pilot")
 	resp, err := m.client.Do(req)
 	if err != nil {
 		return "", nil, "infrastructure-failure", nil

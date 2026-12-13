@@ -1,0 +1,88 @@
+package orchestration
+
+var pairedFixtureSources = map[string]map[string][]string{
+	"seq-echo-then-mark": {
+		"A": {`return JSON.stringify(await mark({id: await echo({value: "你好"})}));`},
+		"B": {`return (await call("mark", {id: (await call("echo", {value: "你好"})).value})).value;`},
+		"C": {`(get (call "mark" (sorted-map "id" (get (call "echo" (sorted-map "value" "你好")) "value"))) "value")`},
+	},
+	"seq-object-id": {
+		"A": {`const echoed = await echo({value: {id: "甲"}}); return JSON.stringify([echoed, await mark({id: echoed.id})]);`},
+		"B": {`const echoed = await call("echo", {value: {id: "甲"}}); const marked = await call("mark", {id: echoed.value.id}); return [echoed.value, marked.value];`},
+		"C": {`(let ((echoed (call "echo" (sorted-map "value" (sorted-map "id" "甲"))))) (vector (get echoed "value") (get (call "mark" (sorted-map "id" (get (get echoed "value") "id"))) "value")))`},
+	},
+	"filter-even-batch": {
+		"A": {`const evens = [1, 2, 3, 4, 5, 6].filter((n) => n % 2 === 0); const out = []; for (const n of evens) out.push(await echo({value:n})); return JSON.stringify(out);`},
+		"B": {`const out = []; for (const n of [1,2,3,4,5,6].filter(n => n % 2 === 0)) out.push((await call("echo",{value:n})).value); return out;`},
+		"C": {`(vector (get (call "echo" (sorted-map "value" 2)) "value") (get (call "echo" (sorted-map "value" 4)) "value") (get (call "echo" (sorted-map "value" 6)) "value"))`},
+	},
+	"filter-by-flag": {
+		"A": {`const picked = [{n: 1, ok: true}, {n: 2, ok: false}, {n: 3, ok: true}].filter((item) => item.ok).map((item) => item.n); const out = []; for (const n of picked) out.push(await echo({value:n})); return JSON.stringify(out);`},
+		"B": {`const picked = [{n: 1, ok: true}, {n: 2, ok: false}, {n: 3, ok: true}].filter((item) => item.ok).map((item) => item.n); const out = []; for (const n of picked) out.push((await call("echo",{value:n})).value); return out;`},
+		"C": {`(vector (get (call "echo" (sorted-map "value" 1)) "value") (get (call "echo" (sorted-map "value" 3)) "value"))`},
+	},
+	"json-roundtrip": {
+		"A": {`saved = await echo({value: {items: [{id: 1, label: "a"}, {id: 2, label: "b"}]}}); return JSON.stringify(saved);`,
+			`return JSON.stringify({first: saved.items[0].label, last: saved.items[1].label});`},
+		"B": {`saved = await call("echo", {value: {items: [{id: 1, label: "a"}, {id: 2, label: "b"}]}}); return saved.value;`,
+			`return {first: saved.value.items[0].label, last: saved.value.items[1].label};`},
+		"C": {`(set 'saved (get (call "echo" (sorted-map "value" (sorted-map "items" (vector (sorted-map "id" 1 "label" "a") (sorted-map "id" 2 "label" "b"))))) "value")) saved`,
+			`(let ((items (get saved "items"))) (sorted-map "first" (get (nth items 0) "label") "last" (get (nth items 1) "label")))`},
+	},
+	"text-normalize": {
+		"A": {`return JSON.stringify(await echo({value: "  Hello   World  ".split(" ").filter((word) => word !== "").join(" ")}));`},
+		"B": {`const text = "  Hello   World  ".split(" ").filter((word) => word !== "").join(" "); return (await call("echo", {value: text})).value;`},
+		"C": {`(let* ((s "  Hello   World  ") (out "") (space false)) (dotimes (i (length s)) (let ((ch (slice 'string s i (+ i 1)))) (if (equal? ch " ") (set! space (not (equal? out ""))) (progn (set! out (concat 'string out (if space " " "") ch)) (set! space false))))) (get (call "echo" (sorted-map "value" out)) "value"))`},
+	},
+	"partial-fail-collect": {
+		"A": {`const messages = []; for (const reason of ["a", "b", "c"]) { try { await fail({reason: reason}); } catch (e) { messages.push(e.message.slice("tool-failure: ".length)); } } return JSON.stringify(messages);`},
+		"B": {`const messages = []; for (const reason of ["a", "b", "c"]) { const result = await call("fail", {reason: reason}); if (!result.ok) messages.push(result.error.message); } return messages;`},
+		"C": {`(vector (get (get (call "fail" (sorted-map "reason" "a")) "error") "message") (get (get (call "fail" (sorted-map "reason" "b")) "error") "message") (get (get (call "fail" (sorted-map "reason" "c")) "error") "message"))`},
+	},
+	"partial-fail-echo": {
+		"A": {`const out = []; for (const n of [3, 4, 1, 2]) { if (n >= 3) { out.push(await echo({value: n})); } else { try { await fail({reason: String(n)}); out.push(null); } catch (e) { out.push(null); } } } return JSON.stringify(out);`},
+		"B": {`const out = []; for (const n of [3, 4, 1, 2]) { if (n >= 3) { const result = await call("echo", {value: n}); out.push(result.ok ? result.value : null); } else { const result = await call("fail", {reason: String(n)}); out.push(result.ok ? result.value : null); } } return out;`},
+		"C": {`(let ((out (run-all (vector (task "echo" (sorted-map "value" 3)) (task "echo" (sorted-map "value" 4)) (task "fail" (sorted-map "reason" "1")) (task "fail" (sorted-map "reason" "2")))))) (vector (get (nth out 0) "value") (get (nth out 1) "value") (get (nth out 2) "value") (get (nth out 3) "value")))`},
+	},
+	"cross-accumulate": {
+		"A": {`saved = await echo({value: 15}); return JSON.stringify(saved);`,
+			`return JSON.stringify(saved + await echo({value: 7}));`},
+		"B": {`saved = await call("echo", {value: 15}); return saved.value;`,
+			`const echoed = await call("echo", {value: 7}); return saved.value + echoed.value;`},
+		"C": {`(set 'saved (get (call "echo" (sorted-map "value" 15)) "value")) saved`,
+			`(+ saved (get (call "echo" (sorted-map "value" 7)) "value"))`},
+	},
+	"cross-join": {
+		"A": {`left = await echo({value: "x"}); return JSON.stringify(left);`,
+			`right = await echo({value: "y"}); return JSON.stringify(right);`,
+			`return JSON.stringify(left + right);`},
+		"B": {`left = await call("echo", {value: "x"}); return left.value;`,
+			`right = await call("echo", {value: "y"}); return right.value;`,
+			`return left.value + right.value;`},
+		"C": {`(set 'left (get (call "echo" (sorted-map "value" "x")) "value")) left`,
+			`(set 'right (get (call "echo" (sorted-map "value" "y")) "value")) right`,
+			`(concat 'string left right)`},
+	},
+	"cancel-echo-recover": {
+		"A": {`return JSON.stringify(await echo({value: "准备"}));`,
+			`checkpoint = "恢复甲"; return JSON.stringify(await echo({value: "探针"}));`,
+			`return JSON.stringify(await echo({value: checkpoint}));`},
+		"B": {`return (await call("echo", {value: "准备"})).value;`,
+			`checkpoint = "恢复甲"; return (await call("echo", {value: "探针"})).value;`,
+			`return (await call("echo", {value: checkpoint})).value;`},
+		"C": {`(get (call "echo" (sorted-map "value" "准备")) "value")`,
+			`(set 'checkpoint "恢复甲") (get (call "echo" (sorted-map "value" "探针")) "value")`,
+			`(get (call "echo" (sorted-map "value" checkpoint)) "value")`},
+	},
+	"cancel-after-mark": {
+		"A": {`return JSON.stringify(await mark({id: "种子"}));`,
+			`checkpoint = "恢复乙"; return JSON.stringify(await echo({value: "探针"}));`,
+			`return JSON.stringify(await echo({value: checkpoint}));`},
+		"B": {`return (await call("mark", {id: "种子"})).value;`,
+			`checkpoint = "恢复乙"; return (await call("echo", {value: "探针"})).value;`,
+			`return (await call("echo", {value: checkpoint})).value;`},
+		"C": {`(get (call "mark" (sorted-map "id" "种子")) "value")`,
+			`(set 'checkpoint "恢复乙") (get (call "echo" (sorted-map "value" "探针")) "value")`,
+			`(get (call "echo" (sorted-map "value" checkpoint)) "value")`},
+	},
+}

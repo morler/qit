@@ -21,6 +21,8 @@ type pilotModel struct {
 	client   *http.Client
 	snapshot string
 	chat     bool
+	headers  http.Header
+	effort   string
 }
 
 func newPilotModel(endpoint string) (pilotModel, error) {
@@ -32,11 +34,15 @@ func newPilotTransport(endpoint, path string) (pilotModel, error) {
 	if err != nil || u.Scheme != "http" || u.User != nil || u.Port() == "" || u.Path != path || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "::1") {
 		return pilotModel{}, errors.New("local pilot requires a numeric HTTP loopback endpoint at " + path)
 	}
-	return pilotModel{endpoint: u.String(), snapshot: pilotSnapshot, client: &http.Client{
+	return pilotModel{endpoint: u.String(), snapshot: pilotSnapshot, client: newPilotClient(), effort: "low"}, nil
+}
+
+func newPilotClient() *http.Client {
+	return &http.Client{
 		Transport:     &http.Transport{DisableKeepAlives: true},
 		Timeout:       60 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
+	}
 }
 
 func (m pilotModel) request(ctx context.Context, instructions string, input []json.RawMessage, usage *pilotUsage) (string, []json.RawMessage, string, error) {

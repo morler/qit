@@ -23,6 +23,32 @@
 
 [#76 预注册](PAIRED.md)冻结任务、评分、语言说明、模型设置和分析规则。当前只用手写固定源码验证评分；#77 完成实际入口隔离复验并获得外部请求授权前，不运行模型生成代码或试跑。
 
+正式对照前，可用离线命令生成计划清单。从本目录运行：
+
+```sh
+"$SCRATCH/paired-dry" --plan > "$SCRATCH/paired-v1-plan.json"
+```
+
+清单校验并记录冻结件的 SHA-256，列出按执行顺序排列的 72 个配对、216 个样本及各样本请求上限（合计 576 次）。这不是执行日志：不读取模型凭据、不启动 worker、不发送请求。
+
+可再用同一清单演练日志写入及验收：
+
+```sh
+"$SCRATCH/paired-dry" --matrix-dry > "$SCRATCH/paired-v1-matrix-dry.jsonl" &&
+  "$SCRATCH/paired-dry" --check-matrix-dry-log "$SCRATCH/paired-v1-matrix-dry.jsonl"
+```
+
+这是调度与日志演练，不执行 cell、不启动 worker，也不调用模型。日志头绑定清单 SHA-256，216 样本的终态均为 `simulated`，不能用作正式结果。校验比较原始日志，不接受重排、重写或截断的日志。
+
+还可用固定回复贯通整个矩阵的回环 Responses、隔离 worker 和评分：
+
+```sh
+"$SCRATCH/paired-dry" --matrix-fixture > "$SCRATCH/paired-v1-matrix-fixture.jsonl"
+PAIRED_PILOT_BIN="$SCRATCH/paired-dry" go test -run '^TestPairedMatrixFixture$' -count=1
+```
+
+此模式每条样本使用新的隔离进程和回环假端点；只执行编进二进制且逐字匹配的固定源码，不读取真实模型凭据，也不向外部发送请求。日志模式为 `paired-matrix-fixture`，保留请求与求值终态，但不得计入正式矩阵。测试核对全部 216 个结果、360 次假请求和 36 次计划取消。
+
 ## 离线入口（#77）
 
 在本目录运行（Linux x86_64，需要 /usr/bin/bwrap、支持 close_range 的内核和已缓存的依赖；SCRATCH 是已存在的绝对路径）：
@@ -84,6 +110,15 @@ python3 testdata/check-pilot-timeout.py "$SCRATCH/paired-dry"
 ```
 
 沿用 Basalt 试跑的两项合成任务、隔离、评分、修复和请求总量上限。请求使用非流式 Chat Completions（`reasoning_effort: low`、`max_tokens: 4096`），只回传本任务的提示和助手文本，不回传模型推理内容。日志模式为 `strata-model-pilot`，样本 ID 带 `strata-pilot-` 前缀；不要与 Basalt 日志合并，也不能计入正式矩阵。
+
+也可分别用当前 qit 的 `fast`（HTTP 回环）和 `reviewer`（HTTPS）配置试跑：
+
+```sh
+"$SCRATCH/paired-dry" --profile-pilot fast --allow-model-requests > "$SCRATCH/fast-pilot.jsonl"
+"$SCRATCH/paired-dry" --profile-pilot reviewer --allow-model-requests > "$SCRATCH/reviewer-pilot.jsonl"
+```
+
+只支持 Chat Completions，使用各 profile 的模型、推理档和认证设置；每个 profile 最多 18 次请求。调用线上 profile 前须授权，运行时用 `--allow-model-requests` 显式确认。入口使用与试跑探针相同的隔离 worker 和启动检查；认证只留在宿主。不将两个模型的日志混合，也不计入 `paired-v1`。
 
 ## 构建与测试
 

@@ -14,6 +14,10 @@ func PilotWorker(in io.Reader, out io.Writer, sample, group string, index int) e
 	if index < 0 || index >= len(fixtures) {
 		return errors.New("unknown pilot fixture")
 	}
+	return runFixtureWorker(in, out, sample, group, fixtures[index], isLivePilotSample(sample))
+}
+
+func runFixtureWorker(in io.Reader, out io.Writer, sample, group string, fixture dryFixture, live bool) error {
 	ev, host, err := newDryEvaluator(frozenDryBudget, sample, group)
 	if err != nil {
 		return err
@@ -25,8 +29,7 @@ func PilotWorker(in io.Reader, out io.Writer, sample, group string, index int) e
 	scan := bufio.NewScanner(in)
 	scan.Buffer(make([]byte, 4096), frozenDryBudget.sourceBytes*6+3)
 	scan.Split(dryLogLine)
-	fixture := fixtures[index]
-	live, repaired, retry := isLivePilotSample(sample), false, false
+	repaired, retry := false, false
 	for i := 0; i < len(fixture.task.Cells); {
 		cell := fixture.task.Cells[i]
 		if retry {
