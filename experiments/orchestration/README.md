@@ -23,6 +23,31 @@
 
 [#76 预注册](PAIRED.md)冻结任务、评分、语言说明、模型设置和分析规则。当前只用手写固定源码验证评分；#77 完成实际入口隔离复验并获得外部请求授权前，不运行模型生成代码或试跑。
 
+## 离线入口（#77）
+
+在本目录运行（Linux x86_64，需要 /usr/bin/bwrap、支持 close_range 的内核和已缓存的依赖；SCRATCH 是已存在的绝对路径）：
+
+```sh
+CGO_ENABLED=0 GOPROXY=off go build -o "$SCRATCH/paired-dry" ./cmd/paired-dry
+"$SCRATCH/paired-dry" --faults > "$SCRATCH/paired-dry.jsonl" &&
+  "$SCRATCH/paired-dry" --check-fault-log "$SCRATCH/paired-dry.jsonl"
+```
+
+默认运行两项独立合成任务，每项三组；加上故障场景共 12 条样本。该命令只执行编进二进制的固定源码，不接收源码输入，不读取历史、凭据，也不请求模型。每条正常样本启动一个独立 worker；允许跨 cell 保留状态。评分和假请求失败注入在外层完成。实际入口先自检空环境、文件描述符、根目录、网络命名空间与 1 GiB 地址空间限制。
+
+JSONL 字段：header 记录实验版本、配置 SHA-256、Go 版本、组次、工具和预算；start/end 记录任务 ID、样本 ID、组别及组内位置，只有 end 有终态；complete 记录样本数及与预期不符的数量。使用独立文件保存每次运行。验收要求命令退出 0 后再校验日志，不能只统计 end：最后一整行必须是 complete，unexpected 为 0，且每个 start 有唯一匹配的 end。截断到最后一个 end 也算未完成。不加 `--faults` 的日志用 `--check-log FILE` 检查；两种日志不可互换。
+
+| 核对项 | 预期 |
+| --- | --- |
+| 固定回复 | 两项任务的六条样本全部 success，包括三组计划取消后续跑 |
+| 假请求失败 | infrastructure-failure，不计通过 |
+| 资源超限 | source-limit、result-limit、cell-timeout、step-limit、worker-timeout 各一次，不计通过 |
+| worker 清理 | 构建后运行 `python3 testdata/check-timeout.py "$SCRATCH/paired-dry"`；观测本次派生的 worker 和 bubblewrap，超时后不再运行 |
+| 记录中断 | 单测覆盖写失败和上下文取消；无可用终态或完整运行记录 |
+| 真实小样本 | 未执行。须对真实入口重新验证隔离与记录，再确认端点、数据和费用授权；试跑不能充作正式样本 |
+
+固定探针通过不等于模型源码获放行。冻结件未修改；若为试跑修改配置或评分，须记录原因、提升版本并重新冻结。
+
 ## 构建与测试
 
 ```sh
