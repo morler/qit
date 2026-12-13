@@ -15,6 +15,16 @@ import (
 
 const dryBwrap = "/usr/bin/bwrap"
 
+func pilotCommand(ctx context.Context, sample drySample) (*exec.Cmd, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, self, "--launch", "pilot", sample.ID, sample.Group, fmt.Sprint(sample.Index))
+	cmd.Env = []string{}
+	return cmd, nil
+}
+
 func runDrySandbox(parent context.Context, args ...string) ([]byte, error) {
 	self, err := os.Executable()
 	if err != nil {

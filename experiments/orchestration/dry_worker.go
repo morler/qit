@@ -75,10 +75,10 @@ func DryWorker(sample, group, scenario string, fixtureIndex int) ([]byte, error)
 	return json.Marshal(reply)
 }
 
-func executeDry(ctx context.Context, b dryBudget, f dryFixture, sample, group, scenario string) dryReply {
+func newDryEvaluator(b dryBudget, sample, group string) (dryEvaluator, *MockSession, error) {
 	host, err := NewMockSession(sample, b.limits)
 	if err != nil {
-		return dryReply{Failure: "infrastructure-failure"}
+		return nil, nil, err
 	}
 	host.before = func(ctx context.Context, cell string, _ int) {
 		if c, ok := ctx.Value(dryCancelKey{}).(dryCancel); ok && c.enabled && c.id == cell {
@@ -92,8 +92,13 @@ func executeDry(ctx context.Context, b dryBudget, f dryFixture, sample, group, s
 	case "C":
 		ev, err = NewELPSOrchestration(host, b.steps)
 	default:
-		return dryReply{Failure: "infrastructure-failure"}
+		err = errors.New("unknown group")
 	}
+	return ev, host, err
+}
+
+func executeDry(ctx context.Context, b dryBudget, f dryFixture, sample, group, scenario string) dryReply {
+	ev, host, err := newDryEvaluator(b, sample, group)
 	sources := f.sources[group]
 	if err != nil || len(sources) != len(f.task.Cells) {
 		return dryReply{Failure: "infrastructure-failure"}
@@ -113,26 +118,32 @@ func executeDry(ctx context.Context, b dryBudget, f dryFixture, sample, group, s
 				source = "return 'x'.repeat(17000);"
 			}
 		}
-		if len(source) > b.sourceBytes {
-			reply.Failure = "source-limit"
-			break
-		}
-		if strings.TrimSpace(source) == "" || !utf8.ValidString(source) || strings.Contains(source, "```") {
-			reply.Failure = "model-format-failure"
-			break
-		}
-		outcome, failure := evalDryCell(ctx, b, ev, cell, source)
+		outcome, failure := evalDrySource(ctx, b, ev, cell, source)
 		if failure != "" {
 			reply.Failure = failure
 			break
 		}
 		reply.Outcomes = append(reply.Outcomes, outcome)
 	}
+	return drySnapshot(reply, host)
+}
+
+func drySnapshot(reply dryReply, host *MockSession) dryReply {
 	for _, e := range host.Trace() {
 		reply.Trace = append(reply.Trace, dryTrace{e.Session, e.Cell, e.ID, e.Index, e.Tool, e.Args, e.Kind, (*dryResult)(e.Result)})
 	}
 	reply.Marks = host.Marks()
 	return reply
+}
+
+func evalDrySource(ctx context.Context, b dryBudget, ev dryEvaluator, cell pairedCell, source string) (pairedOutcome, string) {
+	if len(source) > b.sourceBytes {
+		return pairedOutcome{}, "source-limit"
+	}
+	if strings.TrimSpace(source) == "" || !utf8.ValidString(source) || strings.Contains(source, "```") {
+		return pairedOutcome{}, "model-format-failure"
+	}
+	return evalDryCell(ctx, b, ev, cell, source)
 }
 
 func evalDryCell(parent context.Context, b dryBudget, ev dryEvaluator, cell pairedCell, source string) (pairedOutcome, string) {

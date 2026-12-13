@@ -48,6 +48,31 @@ JSONL 字段：header 记录实验版本、配置 SHA-256、Go 版本、组次�
 
 固定探针通过不等于模型源码获放行。冻结件未修改；若为试跑修改配置或评分，须记录原因、提升版本并重新冻结。
 
+## 本地 Responses 假端点验收（#77）
+
+用上面构建的二进制执行：
+
+```sh
+PAIRED_PILOT_BIN="$SCRATCH/paired-dry" GOPROXY=off go test -run '^TestLocalPilot' -count=1 -v
+python3 testdata/check-pilot-timeout.py "$SCRATCH/paired-dry"
+```
+
+测试启动回环 SSE 假端点，向 **实际隔离 worker** 发送固定的受信源码，验证组次、12 次请求、任务间对话重置、加密推理项回传、反馈、计划取消及跨 cell 恢复；另测请求期间中断，日志不能通过验收。手动使用 `--local-pilot URL` 时，只能指定数字回环地址上的 `/v1/responses`；只发送合成令牌，不使用代理、重定向或重试。外层逐字校对源码，只把当前 fixture 的固定源码传给 worker；模型请求、对话与评分均留在外层。
+
+超时探针需要支持 pidfd 的 Linux 和 Python 3.9+。它在假端点收到首个请求后暂停已经通过握手的 worker，再返回固定源码。它核对 10 秒操作超时、确认同一个样本不会请求下一条 cell，并检查已观测到的 worker 和 bubblewrap 在下一样本发请求前已退出。探针要求日志记录 `worker-timeout`，并确认该日志不能通过校验。
+
+本地日志使用 `--check-pilot-log FILE` 校验；日志头为 `local-model-pilot`，样本 ID 带 `pilot-` 前缀，与离线日志和正式样本分开。此入口不支持真实端点、语言错误修复或正式用量统计，不放行任何真实模型源码。
+
+## Basalt 本地模型试跑（#77）
+
+使用已启动的本机 Basalt（`127.0.0.1:8009`），模型固定为 `Qwen4-35B-A3B`。先按上文构建静态二进制并运行隔离探针，再执行：
+
+```sh
+"$SCRATCH/paired-dry" --basalt-pilot > "$SCRATCH/basalt-pilot.jsonl"
+```
+
+只发送两项合成试跑任务的提示和本次对话，不读取用户历史或 API 密钥。模型声明不匹配时停止，不重试，不复用其他任务的对话；每项每组最多发两次请求。仅通过源码格式和大小检查的单一文本回复才进入隔离 worker，且只连接模拟工具。日志模式为 `basalt-model-pilot`，记录模型 ID；失败时命令退出非零。该日志不适用于固定回复校验器，也不能作为正式配对样本。此入口未实现语言错误修复请求或用量统计。
+
 ## 构建与测试
 
 ```sh

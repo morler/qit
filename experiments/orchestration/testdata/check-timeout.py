@@ -12,7 +12,7 @@ import time
 SAMPLE = "fault-worker-timeout"
 
 
-def process_tree(root):
+def process_tree(root, sample):
     processes = {}
     for path in Path("/proc").glob("[0-9]*/stat"):
         try:
@@ -33,7 +33,7 @@ def process_tree(root):
             args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
         except OSError:
             continue
-        if args[0] in (b"/worker", b"/usr/bin/bwrap") and SAMPLE.encode() in args:
+        if args[0] in (b"/worker", b"/usr/bin/bwrap") and sample.encode() in args:
             found[pid] = (args[0], processes[pid][1])
     return found
 
@@ -58,7 +58,7 @@ def check(binary):
             selector.register(proc.stdout, selectors.EVENT_READ)
             while time.monotonic() < deadline:
                 if started:
-                    observed.update(process_tree(proc.pid))
+                    observed.update(process_tree(proc.pid, SAMPLE))
                 if not selector.select(0.05):
                     continue
                 data = os.read(proc.stdout.fileno(), 4096)

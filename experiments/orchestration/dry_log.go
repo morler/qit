@@ -13,6 +13,7 @@ type dryHeader struct {
 	Kind                     string    `json:"kind"`
 	Version                  string    `json:"version"`
 	Mode                     string    `json:"mode"`
+	Model                    string    `json:"model,omitempty"`
 	ConfigSHA256             string    `json:"configSHA256"`
 	Scorer                   string    `json:"scorer"`
 	GroupOrders              [6]string `json:"groupOrders"`
@@ -35,6 +36,14 @@ type dryComplete struct {
 }
 
 func CheckDryLog(r io.Reader, dir string, faults bool) error {
+	return checkPairedLog(r, dir, faults, false)
+}
+
+func CheckPilotLog(r io.Reader, dir string) error {
+	return checkPairedLog(r, dir, false, true)
+}
+
+func checkPairedLog(r io.Reader, dir string, faults, pilot bool) error {
 	cfg, err := loadDryConfig(dir)
 	if err != nil {
 		return err
@@ -59,11 +68,19 @@ func CheckDryLog(r io.Reader, dir string, faults bool) error {
 	if err := next(&h); err != nil {
 		return err
 	}
-	if !h.valid(cfg) {
+	want := makeDryHeader(cfg)
+	want.GoVersion = h.GoVersion
+	if pilot {
+		want.Mode = pilotMode
+	}
+	if h.GoVersion == "" || h != want {
 		return fmt.Errorf("line %d: unexpected dry log header", line)
 	}
 	samples := dryPlan(cfg, dryFixtures(), faults)
 	for _, s := range samples {
+		if pilot {
+			s.ID = "pilot-" + s.ID
+		}
 		for _, kind := range []string{"start", "end"} {
 			var record dryRecord
 			if err := next(&record); err != nil {
@@ -111,10 +128,4 @@ func makeDryHeader(c dryConfig) dryHeader {
 		ELPSMaxStepsPerCell: b.steps, MaxSourceBytes: b.sourceBytes, MaxResultBytes: b.resultBytes,
 		AddressSpaceBytes: dryAddressLimit, WorkerOperationTimeoutMS: dryWorkerTimeout.Milliseconds(),
 	}
-}
-
-func (h dryHeader) valid(c dryConfig) bool {
-	want := makeDryHeader(c)
-	want.GoVersion = h.GoVersion
-	return h.GoVersion != "" && h == want
 }
