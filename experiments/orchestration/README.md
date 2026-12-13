@@ -61,7 +61,7 @@ python3 testdata/check-pilot-timeout.py "$SCRATCH/paired-dry"
 
 超时探针需要支持 pidfd 的 Linux 和 Python 3.9+。它在假端点收到首个请求后暂停已经通过握手的 worker，再返回固定源码。它核对 10 秒操作超时、确认同一个样本不会请求下一条 cell，并检查已观测到的 worker 和 bubblewrap 在下一样本发请求前已退出。探针要求日志记录 `worker-timeout`，并确认该日志不能通过校验。
 
-本地日志使用 `--check-pilot-log FILE` 校验；日志头为 `local-model-pilot`，样本 ID 带 `pilot-` 前缀，与离线日志和正式样本分开。此入口不支持真实端点、语言错误修复或正式用量统计，不放行任何真实模型源码。
+本地日志使用 `--check-pilot-log FILE` 校验；日志头为 `local-model-pilot`，样本 ID 带 `pilot-` 前缀，与离线日志和正式样本分开。此入口不支持真实端点或语言错误修复，不放行任何真实模型源码。`TestLocalPilotRepair` 另用回环假响应和实际隔离 worker 验证 Basalt 修复路径，不访问 Basalt。
 
 ## Basalt 本地模型试跑（#77）
 
@@ -71,7 +71,9 @@ python3 testdata/check-pilot-timeout.py "$SCRATCH/paired-dry"
 "$SCRATCH/paired-dry" --basalt-pilot > "$SCRATCH/basalt-pilot.jsonl"
 ```
 
-只发送两项合成试跑任务的提示和本次对话，不读取用户历史或 API 密钥。模型声明不匹配时停止，不重试，不复用其他任务的对话；每项每组最多发两次请求。仅通过源码格式和大小检查的单一文本回复才进入隔离 worker，且只连接模拟工具。日志模式为 `basalt-model-pilot`，记录模型 ID；失败时命令退出非零。该日志不适用于固定回复校验器，也不能作为正式配对样本。此入口未实现语言错误修复请求或用量统计。
+只发送两项合成试跑任务的提示和本次对话，不读取用户历史或 API 密钥。模型声明不匹配时停止；不自动重发网络请求，不复用其他任务的对话。每项每组最多发三次请求（两个 cell，各一次首次请求；整个任务最多一次语言修复），六条样本最多 18 次。只有语言错误触发修复；资源超限、格式失败、语义失败、计划取消和基础设施失败都不会触发修复。修复在同一隔离 worker 中执行，保留运行状态和账本；错误反馈只含状态和最多 512 字节的有效 UTF-8 原生诊断。仅通过源码格式和大小检查的单一文本回复才进入隔离 worker，且只连接模拟工具。日志模式为 `basalt-model-pilot`，记录模型 ID；失败时命令退出非零。该日志不适用于固定回复校验器，也不能作为正式配对样本。
+
+`end.stats.requests` 按发送顺序记录尝试 ID、状态、模型与 worker 耗时（毫秒）及报告的输入、输出、缓存和推理 token。未报告字段省略，报告的零保留；没有执行 worker 的请求没有 `workerMs`。`-repair` 标识修复请求。`firstFailure` 保留首次失败分类，即使修复后终态为 `success`；`failedCalls` 单列首次失败尝试的模拟工具提交数；未注册的工具名统一计入 `other`。评分只采用成功尝试的轨迹，仍核对真实累计账本，不会忽略失败尝试的写入。日志不写入源码、诊断正文或对话。
 
 ## 构建与测试
 

@@ -34,7 +34,7 @@ func newPilotModel(endpoint string) (pilotModel, error) {
 	}, pilotSnapshot}, nil
 }
 
-func (m pilotModel) request(ctx context.Context, instructions string, input []json.RawMessage) (string, []json.RawMessage, string, error) {
+func (m pilotModel) request(ctx context.Context, instructions string, input []json.RawMessage, usage *pilotUsage) (string, []json.RawMessage, string, error) {
 	body, err := json.Marshal(map[string]any{
 		"model": m.snapshot, "instructions": instructions, "input": input,
 		"reasoning": map[string]string{"effort": "low", "summary": "auto"},
@@ -57,7 +57,7 @@ func (m pilotModel) request(ctx context.Context, instructions string, input []js
 	if resp.StatusCode != http.StatusOK {
 		return "", nil, "infrastructure-failure", nil
 	}
-	return readPilotResponse(resp.Body, m.snapshot)
+	return readPilotResponse(resp.Body, m.snapshot, usage)
 }
 
 type pilotEvent struct {
@@ -66,10 +66,18 @@ type pilotEvent struct {
 		Model  string
 		Status string
 		Output []json.RawMessage
+		Usage  json.RawMessage
 	}
 }
 
-func readPilotResponse(in io.Reader, snapshot string) (string, []json.RawMessage, string, error) {
+type pilotUsage struct {
+	Input     *int `json:"input_tokens,omitempty"`
+	Output    *int `json:"output_tokens,omitempty"`
+	Cached    *int `json:"cached_tokens,omitempty"`
+	Reasoning *int `json:"reasoning_tokens,omitempty"`
+}
+
+func readPilotResponse(in io.Reader, snapshot string, usage *pilotUsage) (string, []json.RawMessage, string, error) {
 	scan := bufio.NewScanner(io.LimitReader(in, dryWireLimit))
 	scan.Buffer(make([]byte, 4096), dryWireLimit)
 	scan.Split(dryLogLine)
@@ -94,18 +102,50 @@ func readPilotResponse(in io.Reader, snapshot string) (string, []json.RawMessage
 		switch event.Type {
 		case "response.completed", "response.incomplete":
 			if event.Response.Model != snapshot {
-				return "", nil, "", errors.New("pilot response model differs from requested model")
+				return "", nil, "infrastructure-failure", errors.New("pilot response model differs from requested model")
 			}
+			readPilotUsage(event.Response.Usage, usage)
 			if event.Type == "response.incomplete" || event.Response.Status != "completed" {
 				return "", nil, "model-format-failure", nil
 			}
 			source, items, status := pilotSource(event.Response.Output)
 			return source, items, status, nil
 		case "response.failed", "error":
+			readPilotUsage(event.Response.Usage, usage)
 			return "", nil, "infrastructure-failure", nil
 		}
 	}
 	return "", nil, "infrastructure-failure", nil
+}
+
+func readPilotUsage(raw json.RawMessage, dst *pilotUsage) {
+	if dst == nil || len(raw) == 0 {
+		return
+	}
+	var wire struct {
+		pilotUsage
+		InputDetails struct {
+			Cached *int `json:"cached_tokens"`
+		} `json:"input_tokens_details"`
+		OutputDetails struct {
+			Reasoning *int `json:"reasoning_tokens"`
+		} `json:"output_tokens_details"`
+	}
+	if jsonv2.Unmarshal(raw, &wire, jsonv2.MatchCaseInsensitiveNames(true)) != nil {
+		return
+	}
+	if wire.InputDetails.Cached != nil {
+		wire.Cached = wire.InputDetails.Cached
+	}
+	if wire.OutputDetails.Reasoning != nil {
+		wire.Reasoning = wire.OutputDetails.Reasoning
+	}
+	for _, n := range []**int{&wire.Input, &wire.Output, &wire.Cached, &wire.Reasoning} {
+		if *n != nil && **n < 0 {
+			*n = nil
+		}
+	}
+	*dst = wire.pilotUsage
 }
 
 func pilotSource(output []json.RawMessage) (string, []json.RawMessage, string) {

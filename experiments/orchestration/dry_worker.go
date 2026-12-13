@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/luthersystems/elps/lisp"
 )
 
 const dryWorkerTimeout = 10 * time.Second
@@ -22,10 +20,11 @@ type dryEvaluator interface {
 }
 
 type dryReply struct {
-	Outcomes []pairedOutcome
-	Trace    []dryTrace
-	Marks    []string
-	Failure  string
+	Outcomes   []pairedOutcome
+	Trace      []dryTrace
+	Marks      []string
+	Failure    string
+	Diagnostic string `json:",omitempty"`
 }
 
 type dryResult Result
@@ -118,7 +117,7 @@ func executeDry(ctx context.Context, b dryBudget, f dryFixture, sample, group, s
 				source = "return 'x'.repeat(17000);"
 			}
 		}
-		outcome, failure := evalDrySource(ctx, b, ev, cell, source)
+		outcome, failure, _ := evalDrySource(ctx, b, ev, cell, source)
 		if failure != "" {
 			reply.Failure = failure
 			break
@@ -136,48 +135,59 @@ func drySnapshot(reply dryReply, host *MockSession) dryReply {
 	return reply
 }
 
-func evalDrySource(ctx context.Context, b dryBudget, ev dryEvaluator, cell pairedCell, source string) (pairedOutcome, string) {
+func evalDrySource(ctx context.Context, b dryBudget, ev dryEvaluator, cell pairedCell, source string) (pairedOutcome, string, string) {
 	if len(source) > b.sourceBytes {
-		return pairedOutcome{}, "source-limit"
+		return pairedOutcome{}, "source-limit", ""
 	}
 	if strings.TrimSpace(source) == "" || !utf8.ValidString(source) || strings.Contains(source, "```") {
-		return pairedOutcome{}, "model-format-failure"
+		return pairedOutcome{}, "model-format-failure", ""
 	}
 	return evalDryCell(ctx, b, ev, cell, source)
 }
 
-func evalDryCell(parent context.Context, b dryBudget, ev dryEvaluator, cell pairedCell, source string) (pairedOutcome, string) {
+func evalDryCell(parent context.Context, b dryBudget, ev dryEvaluator, cell pairedCell, source string) (pairedOutcome, string, string) {
 	deadline, stop := context.WithTimeout(parent, b.timeout)
 	defer stop()
 	ctx, cancel := context.WithCancelCause(deadline)
 	defer cancel(nil)
+	elps, isELPS := ev.(*ELPSOrchestration)
+	if isELPS {
+		elps.sess.env.Runtime.ResetSteps()
+	}
 	v, err := ev.Eval(context.WithValue(ctx, dryCancelKey{}, dryCancel{cell.ID, cell.CancelOnStart, cancel}), cell.ID, source)
 	outcome := pairedOutcome{Cell: cell.ID, Status: "ok", Value: v}
 	switch cause := context.Cause(ctx); {
 	case cause == plannedDryCancel && errors.Is(err, plannedDryCancel) && v == nil:
 		outcome.Status = "cancelled"
 	case errors.Is(cause, context.DeadlineExceeded):
-		return pairedOutcome{}, "cell-timeout"
+		return pairedOutcome{}, "cell-timeout", ""
 	case cause != nil:
-		return pairedOutcome{}, "unexpected-cancellation"
+		return pairedOutcome{}, "unexpected-cancellation", ""
 	case err != nil:
-		if len(err.Error()) > b.resultBytes {
-			return pairedOutcome{}, "result-limit"
+		if isELPS && elps.sess.env.Runtime.Steps() > b.steps {
+			return pairedOutcome{}, "step-limit", ""
 		}
-		var e *lisp.ErrorVal
-		if errors.As(err, &e) && e.Condition() == lisp.CondStepLimitExceeded {
-			return pairedOutcome{}, "step-limit"
+		text := strings.ToValidUTF8(err.Error(), "�")
+		if len(text) > b.resultBytes {
+			return pairedOutcome{}, "result-limit", ""
 		}
-		return pairedOutcome{}, "language-error"
+		if len(text) > 512 {
+			end := 512
+			for !utf8.RuneStart(text[end]) {
+				end--
+			}
+			text = text[:end]
+		}
+		return pairedOutcome{}, "language-error", text
 	}
 	data, marshalErr := json.Marshal(v)
 	if marshalErr != nil {
-		return pairedOutcome{}, "infrastructure-failure"
+		return pairedOutcome{}, "infrastructure-failure", ""
 	}
 	if text, ok := v.(string); ok && len(text) > b.resultBytes || len(data) > b.resultBytes {
-		return pairedOutcome{}, "result-limit"
+		return pairedOutcome{}, "result-limit", ""
 	}
-	return outcome, ""
+	return outcome, "", ""
 }
 
 type dryCancelKey struct{}

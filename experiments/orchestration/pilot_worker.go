@@ -27,7 +27,12 @@ func PilotWorker(in io.Reader, out io.Writer, sample, group string, index int) e
 	scan.Buffer(make([]byte, 4096), frozenDryBudget.sourceBytes*6+3)
 	scan.Split(dryLogLine)
 	fixture := fixtures[index]
-	for i, cell := range fixture.task.Cells {
+	live, repaired, retry := strings.HasPrefix(sample, basaltSamplePrefix), false, false
+	for i := 0; i < len(fixture.task.Cells); {
+		cell := fixture.task.Cells[i]
+		if retry {
+			cell.ID += pilotRepairSuffix
+		}
 		if !scan.Scan() {
 			if err := scan.Err(); err != nil {
 				return err
@@ -38,11 +43,11 @@ func PilotWorker(in io.Reader, out io.Writer, sample, group string, index int) e
 		if err := jsonv2.Unmarshal(scan.Bytes(), &source); err != nil {
 			return err
 		}
-		if !strings.HasPrefix(sample, basaltSamplePrefix) && source != fixture.sources[group][i] {
+		if !live && source != fixture.sources[group][i] {
 			return errors.New("unexpected pilot fixture source")
 		}
-		outcome, failure := evalDrySource(context.Background(), frozenDryBudget, ev, cell, source)
-		reply := dryReply{Failure: failure}
+		outcome, failure, diagnostic := evalDrySource(context.Background(), frozenDryBudget, ev, cell, source)
+		reply := dryReply{Failure: failure, Diagnostic: diagnostic}
 		if failure == "" {
 			reply.Outcomes = []pairedOutcome{outcome}
 		}
@@ -50,8 +55,14 @@ func PilotWorker(in io.Reader, out io.Writer, sample, group string, index int) e
 			return err
 		}
 		if failure != "" {
+			if live && !repaired && failure == "language-error" {
+				repaired, retry = true, true
+				continue
+			}
 			return nil
 		}
+		retry = false
+		i++
 	}
 	return nil
 }

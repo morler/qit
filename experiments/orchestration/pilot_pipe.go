@@ -27,6 +27,10 @@ func openPilotPipe(ctx context.Context, sample drySample) (*pilotPipe, error) {
 		cancel()
 		return nil, err
 	}
+	return startPilotPipe(ctx, cancel, cmd)
+}
+
+func startPilotPipe(ctx context.Context, cancel context.CancelFunc, cmd *exec.Cmd) (*pilotPipe, error) {
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()

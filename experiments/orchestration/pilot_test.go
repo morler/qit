@@ -42,7 +42,7 @@ func TestPilotDoesNotRedirectOrRetry(t *testing.T) {
 			s.Close()
 			t.Fatal(err)
 		}
-		_, _, status, err := m.request(t.Context(), "", nil)
+		_, _, status, err := m.request(t.Context(), "", nil, nil)
 		s.Close()
 		if err != nil || status != "infrastructure-failure" || count.Load() != 1 {
 			t.Fatalf("%d: %q %v, requests=%d", code, status, err, count.Load())
@@ -70,12 +70,12 @@ func TestPilotResponseClassification(t *testing.T) {
 		fatal            bool
 	}{
 		{valid, "", false}, {strings.TrimSuffix(valid, "\r\n"), "infrastructure-failure", false},
-		{pilotSSE("floating-alias", "completed"), "", true}, {pilotSSE(pilotSnapshot, "incomplete"), "model-format-failure", false},
+		{pilotSSE("floating-alias", "completed"), "infrastructure-failure", true}, {pilotSSE(pilotSnapshot, "incomplete"), "model-format-failure", false},
 		{pilotSSE(pilotSnapshot, "completed", pilotMessage("refusal", "no")), "model-format-failure", false},
 		{pilotSSE(pilotSnapshot, "completed", pilotMessage("output_text", "1"), pilotMessage("output_text", "2")), "model-format-failure", false},
 		{pilotSSE(pilotSnapshot, "completed", pilotMessage("output_text", strings.Repeat("x", 8193))), "source-limit", false},
 	} {
-		source, _, status, err := readPilotResponse(strings.NewReader(c.response), pilotSnapshot)
+		source, _, status, err := readPilotResponse(strings.NewReader(c.response), pilotSnapshot, nil)
 		if status != c.status || (err != nil) != c.fatal || (c.response == valid && source != "1") {
 			t.Errorf("got source length %d, status %q, err %v; want %q fatal=%v", len(source), status, err, c.status, c.fatal)
 		}

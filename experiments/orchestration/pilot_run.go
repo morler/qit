@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 const pilotMode = "local-model-pilot"
@@ -21,6 +23,21 @@ var pilotPrompts = [2][2]string{
 
 const basaltModel = "Qwen4-35B-A3B"
 const basaltSamplePrefix = "basalt-pilot-"
+const pilotRepairSuffix = "-repair"
+
+type pilotStats struct {
+	Requests     []pilotRequestStats `json:"requests"`
+	FirstFailure string              `json:"firstFailure,omitempty"`
+	FailedCalls  map[string]int      `json:"failedCalls,omitempty"`
+}
+
+type pilotRequestStats struct {
+	Attempt  string     `json:"attempt"`
+	Usage    pilotUsage `json:"usage"`
+	ModelMS  int64      `json:"modelMs"`
+	WorkerMS *int64     `json:"workerMs,omitempty"`
+	Status   string     `json:"status"`
+}
 
 func LocalPilot(ctx context.Context, out io.Writer, dir, endpoint string) error {
 	return localPilot(ctx, out, dir, endpoint, "")
@@ -76,14 +93,23 @@ func localPilot(ctx context.Context, out io.Writer, dir, endpoint, liveModel str
 		if err := log.Encode(dryRecord{Kind: "start", drySample: sample}); err != nil {
 			return err
 		}
-		status, err := runPilotSample(ctx, model, guides[sample.Group], sample, fixtures[sample.Index])
+		stats := &pilotStats{Requests: []pilotRequestStats{}}
+		status, err := runPilotSample(ctx, model, guides[sample.Group], sample, fixtures[sample.Index], stats)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err != nil {
-			return err
+		record := dryRecord{Kind: "end", drySample: sample, Status: status}
+		var end any = record
+		if liveModel != "" {
+			end = struct {
+				dryRecord
+				Stats *pilotStats `json:"stats"`
+			}{record, stats}
 		}
-		if err := log.Encode(dryRecord{Kind: "end", drySample: sample, Status: status}); err != nil {
+		if logErr := log.Encode(end); logErr != nil {
+			return logErr
+		}
+		if err != nil {
 			return err
 		}
 		if status != "success" {
@@ -102,19 +128,35 @@ func localPilot(ctx context.Context, out io.Writer, dir, endpoint, liveModel str
 	return nil
 }
 
-func runPilotSample(ctx context.Context, model pilotModel, instructions string, sample drySample, fixture dryFixture) (string, error) {
-	task := fixture.task
+func runPilotSample(ctx context.Context, model pilotModel, instructions string, sample drySample, fixture dryFixture, stats *pilotStats) (string, error) {
 	pipe, err := openPilotPipe(ctx, sample)
 	if err != nil {
-		return pilotWorkerFailure(err), nil
+		stats.FirstFailure = pilotWorkerFailure(err)
+		return stats.FirstFailure, nil
 	}
 	defer pipe.close()
+	status, err := runPilotCells(ctx, model, instructions, sample, fixture, stats, pipe)
+	if stats.FirstFailure == "" && status != "success" {
+		stats.FirstFailure = status
+	}
+	return status, err
+}
+
+func runPilotCells(ctx context.Context, model pilotModel, instructions string, sample drySample, fixture dryFixture, stats *pilotStats, pipe *pilotPipe) (string, error) {
+	task := fixture.task
+	live := strings.HasPrefix(sample.ID, basaltSamplePrefix)
 	var input []json.RawMessage
 	var feedback string
 	var outcomes []pairedOutcome
-	for i, cell := range task.Cells {
+	var failedCell string
+	for i := 0; i < len(task.Cells); {
+		cell := task.Cells[i]
+		attempt := cell.ID
+		if failedCell == cell.ID {
+			attempt += pilotRepairSuffix
+		}
 		prompt := pilotPrompts[sample.Index][i]
-		if i > 0 {
+		if feedback != "" {
 			prompt = feedback + "\n\n" + prompt
 		}
 		msg, err := json.Marshal(map[string]string{"role": "user", "content": prompt})
@@ -122,32 +164,68 @@ func runPilotSample(ctx context.Context, model pilotModel, instructions string, 
 			return "infrastructure-failure", nil
 		}
 		input = append(input, msg)
-		source, items, status, err := model.request(ctx, instructions, input)
+		stats.Requests = append(stats.Requests, pilotRequestStats{Attempt: attempt})
+		request := &stats.Requests[len(stats.Requests)-1]
+		started := time.Now()
+		source, items, status, err := model.request(ctx, instructions, input, &request.Usage)
+		request.ModelMS = time.Since(started).Milliseconds()
+		request.Status = status
 		if err != nil || status != "" {
 			return status, err
 		}
-		if model.snapshot == pilotSnapshot && source != fixture.sources[sample.Group][i] {
-			return "unexpected-fixture-source", nil
+		if !live && source != fixture.sources[sample.Group][i] {
+			request.Status = "unexpected-fixture-source"
+			return request.Status, nil
 		}
 		input = append(input, items...)
 		var reply dryReply
-		if err := pipe.exchange(&source, &reply); err != nil {
-			return pilotWorkerFailure(err), nil
+		started = time.Now()
+		err = pipe.exchange(&source, &reply)
+		request.WorkerMS = new(time.Since(started).Milliseconds())
+		if err != nil {
+			request.Status = pilotWorkerFailure(err)
+			return request.Status, nil
 		}
 		if reply.Failure != "" {
-			return reply.Failure, nil
+			request.Status = reply.Failure
+			if reply.Failure != "language-error" || !live || failedCell != "" {
+				return reply.Failure, nil
+			}
+			failedCell, stats.FirstFailure = cell.ID, reply.Failure
+			stats.FailedCalls = make(map[string]int)
+			for _, event := range reply.Trace {
+				if event.Cell != failedCell || event.Kind != "submit" {
+					continue
+				}
+				switch event.Tool {
+				case "echo", "fail", "mark":
+					stats.FailedCalls[event.Tool]++
+				default:
+					stats.FailedCalls["other"]++
+				}
+			}
+			b, err := json.Marshal(map[string]string{"status": reply.Failure, "error": reply.Diagnostic})
+			if err != nil {
+				return "infrastructure-failure", nil
+			}
+			feedback = string(b)
+			continue
 		}
-		if len(reply.Outcomes) != 1 {
-			return "infrastructure-failure", nil
+		if len(reply.Outcomes) != 1 || reply.Outcomes[0].Cell != attempt {
+			request.Status = "infrastructure-failure"
+			return request.Status, nil
 		}
-		outcomes = append(outcomes, reply.Outcomes[0])
+		outcome := reply.Outcomes[0]
+		outcome.Cell = cell.ID
+		outcomes = append(outcomes, outcome)
 		prefix := task
 		if i+1 < len(task.Cells) {
 			prefix.Cells = task.Cells[:i+1]
 			prefix.Marks = pilotMarks(prefix.Cells)
 		}
-		if !scorePaired(prefix, sample.Group, sample.ID, outcomes, reply.traceEvents(), reply.Marks).passed() {
-			return "semantic-failure", nil
+		if !scorePaired(prefix, sample.Group, sample.ID, outcomes, pilotAdoptedTrace(reply, failedCell), reply.Marks).passed() {
+			request.Status = "semantic-failure"
+			return request.Status, nil
 		}
 		result := map[string]any{"status": cell.Status}
 		if cell.Status == "ok" {
@@ -170,11 +248,31 @@ func runPilotSample(ctx context.Context, model pilotModel, instructions string, 
 			return "infrastructure-failure", nil
 		}
 		feedback = string(b)
+		request.Status = cell.Status
+		i++
 	}
 	if err := pipe.finish(); err != nil {
 		return pilotWorkerFailure(err), nil
 	}
 	return "success", nil
+}
+
+func pilotAdoptedTrace(reply dryReply, failedCell string) []TraceEvent {
+	trace := reply.traceEvents()
+	if failedCell == "" {
+		return trace
+	}
+	adopted := trace[:0]
+	for _, event := range trace {
+		if event.Cell == failedCell {
+			continue
+		}
+		if event.Cell == failedCell+pilotRepairSuffix {
+			event.Cell = failedCell
+		}
+		adopted = append(adopted, event)
+	}
+	return adopted
 }
 
 func pilotMarks(cells []pairedCell) []string {
