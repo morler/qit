@@ -13,7 +13,7 @@ import (
 const dryWorkerTimeout = 10 * time.Second
 const dryWireLimit = 1 << 20
 
-var plannedDryCancel = errors.New("planned dry-run tool cancellation")
+var errPlannedDryCancel = errors.New("planned dry-run tool cancellation")
 
 type dryEvaluator interface {
 	Eval(context.Context, string, string) (any, error)
@@ -81,7 +81,7 @@ func newDryEvaluator(b dryBudget, sample, group string) (dryEvaluator, *MockSess
 	}
 	host.before = func(ctx context.Context, cell string, _ int) {
 		if c, ok := ctx.Value(dryCancelKey{}).(dryCancel); ok && c.enabled && c.id == cell {
-			c.cancel(plannedDryCancel)
+			c.cancel(errPlannedDryCancel)
 		}
 	}
 	var ev dryEvaluator
@@ -157,7 +157,7 @@ func evalDryCell(parent context.Context, b dryBudget, ev dryEvaluator, cell pair
 	v, err := ev.Eval(context.WithValue(ctx, dryCancelKey{}, dryCancel{cell.ID, cell.CancelOnStart, cancel}), cell.ID, source)
 	outcome := pairedOutcome{Cell: cell.ID, Status: "ok", Value: v}
 	switch cause := context.Cause(ctx); {
-	case cause == plannedDryCancel && errors.Is(err, plannedDryCancel) && v == nil:
+	case cause == errPlannedDryCancel && errors.Is(err, errPlannedDryCancel) && v == nil:
 		outcome.Status = "cancelled"
 	case errors.Is(cause, context.DeadlineExceeded):
 		return pairedOutcome{}, "cell-timeout", ""

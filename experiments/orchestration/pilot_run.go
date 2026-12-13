@@ -23,7 +23,13 @@ var pilotPrompts = [2][2]string{
 
 const basaltModel = "Qwen4-35B-A3B"
 const basaltSamplePrefix = "basalt-pilot-"
+const strataModel = "Swift-Qwen4-35B-A3B"
+const strataSamplePrefix = "strata-pilot-"
 const pilotRepairSuffix = "-repair"
+
+func isLivePilotSample(id string) bool {
+	return strings.HasPrefix(id, basaltSamplePrefix) || strings.HasPrefix(id, strataSamplePrefix)
+}
 
 type pilotStats struct {
 	Requests     []pilotRequestStats `json:"requests"`
@@ -40,18 +46,32 @@ type pilotRequestStats struct {
 }
 
 func LocalPilot(ctx context.Context, out io.Writer, dir, endpoint string) error {
-	return localPilot(ctx, out, dir, endpoint, "")
-}
-
-func BasaltPilot(ctx context.Context, out io.Writer, dir string) error {
-	return localPilot(ctx, out, dir, "http://127.0.0.1:8009/v1/responses", basaltModel)
-}
-
-func localPilot(ctx context.Context, out io.Writer, dir, endpoint, liveModel string) error {
 	model, err := newPilotModel(endpoint)
 	if err != nil {
 		return err
 	}
+	return runPilot(ctx, out, dir, model, pilotMode, "pilot-")
+}
+
+func BasaltPilot(ctx context.Context, out io.Writer, dir string) error {
+	model, err := newPilotModel("http://127.0.0.1:8009/v1/responses")
+	if err != nil {
+		return err
+	}
+	model.snapshot = basaltModel
+	return runPilot(ctx, out, dir, model, "basalt-model-pilot", basaltSamplePrefix)
+}
+
+func StrataPilot(ctx context.Context, out io.Writer, dir string) error {
+	model, err := newPilotTransport("http://127.0.0.1:8009/v1/chat/completions", "/v1/chat/completions")
+	if err != nil {
+		return err
+	}
+	model.snapshot, model.chat = strataModel, true
+	return runPilot(ctx, out, dir, model, "strata-model-pilot", strataSamplePrefix)
+}
+
+func runPilot(ctx context.Context, out io.Writer, dir string, model pilotModel, mode, prefix string) error {
 	cfg, err := loadDryConfig(dir)
 	if err != nil {
 		return err
@@ -70,11 +90,10 @@ func localPilot(ctx context.Context, out io.Writer, dir, endpoint, liveModel str
 	fixtures := dryFixtures()
 	samples := dryPlan(cfg, fixtures, false)
 	header := makeDryHeader(cfg)
-	header.Mode = pilotMode
-	if liveModel != "" {
-		model.snapshot = liveModel
-		header.Mode = "basalt-model-pilot"
-		header.Model = liveModel
+	header.Mode = mode
+	live := isLivePilotSample(prefix)
+	if live {
+		header.Model = model.snapshot
 	}
 	log := json.NewEncoder(out)
 	if err := log.Encode(header); err != nil {
@@ -85,11 +104,7 @@ func localPilot(ctx context.Context, out io.Writer, dir, endpoint, liveModel str
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if liveModel != "" {
-			sample.ID = basaltSamplePrefix + sample.ID
-		} else {
-			sample.ID = "pilot-" + sample.ID
-		}
+		sample.ID = prefix + sample.ID
 		if err := log.Encode(dryRecord{Kind: "start", drySample: sample}); err != nil {
 			return err
 		}
@@ -100,7 +115,7 @@ func localPilot(ctx context.Context, out io.Writer, dir, endpoint, liveModel str
 		}
 		record := dryRecord{Kind: "end", drySample: sample, Status: status}
 		var end any = record
-		if liveModel != "" {
+		if live {
 			end = struct {
 				dryRecord
 				Stats *pilotStats `json:"stats"`
@@ -144,7 +159,7 @@ func runPilotSample(ctx context.Context, model pilotModel, instructions string, 
 
 func runPilotCells(ctx context.Context, model pilotModel, instructions string, sample drySample, fixture dryFixture, stats *pilotStats, pipe *pilotPipe) (string, error) {
 	task := fixture.task
-	live := strings.HasPrefix(sample.ID, basaltSamplePrefix)
+	live := isLivePilotSample(sample.ID)
 	var input []json.RawMessage
 	var feedback string
 	var outcomes []pairedOutcome

@@ -44,7 +44,7 @@ JSONL 字段：header 记录实验版本、配置 SHA-256、Go 版本、组次�
 | 资源超限 | source-limit、result-limit、cell-timeout、step-limit、worker-timeout 各一次，不计通过 |
 | worker 清理 | 构建后运行 `python3 testdata/check-timeout.py "$SCRATCH/paired-dry"`；观测本次派生的 worker 和 bubblewrap，超时后不再运行 |
 | 记录中断 | 单测覆盖写失败和上下文取消；无可用终态或完整运行记录 |
-| 真实小样本 | 未执行。须对真实入口重新验证隔离与记录，再确认端点、数据和费用授权；试跑不能充作正式样本 |
+| 真实小样本 | 见下文独立试跑入口；须验证隔离与记录并取得端点、数据和费用授权，试跑不能充作正式样本 |
 
 固定探针通过不等于模型源码获放行。冻结件未修改；若为试跑修改配置或评分，须记录原因、提升版本并重新冻结。
 
@@ -74,6 +74,16 @@ python3 testdata/check-pilot-timeout.py "$SCRATCH/paired-dry"
 只发送两项合成试跑任务的提示和本次对话，不读取用户历史或 API 密钥。模型声明不匹配时停止；不自动重发网络请求，不复用其他任务的对话。每项每组最多发三次请求（两个 cell，各一次首次请求；整个任务最多一次语言修复），六条样本最多 18 次。只有语言错误触发修复；资源超限、格式失败、语义失败、计划取消和基础设施失败都不会触发修复。修复在同一隔离 worker 中执行，保留运行状态和账本；错误反馈只含状态和最多 512 字节的有效 UTF-8 原生诊断。仅通过源码格式和大小检查的单一文本回复才进入隔离 worker，且只连接模拟工具。日志模式为 `basalt-model-pilot`，记录模型 ID；失败时命令退出非零。该日志不适用于固定回复校验器，也不能作为正式配对样本。
 
 `end.stats.requests` 按发送顺序记录尝试 ID、状态、模型与 worker 耗时（毫秒）及报告的输入、输出、缓存和推理 token。未报告字段省略，报告的零保留；没有执行 worker 的请求没有 `workerMs`。`-repair` 标识修复请求。`firstFailure` 保留首次失败分类，即使修复后终态为 `success`；`failedCalls` 单列首次失败尝试的模拟工具提交数；未注册的工具名统一计入 `other`。评分只采用成功尝试的轨迹，仍核对真实累计账本，不会忽略失败尝试的写入。日志不写入源码、诊断正文或对话。
+
+## RustingStrata 本地模型试跑（#77）
+
+使用本机 `127.0.0.1:8009/v1/chat/completions` 和 `Swift-Qwen4-35B-A3B`。先按上文构建静态二进制并运行隔离探针，再执行：
+
+```sh
+"$SCRATCH/paired-dry" --strata-pilot > "$SCRATCH/strata-pilot.jsonl"
+```
+
+沿用 Basalt 试跑的两项合成任务、隔离、评分、修复和请求总量上限。请求使用非流式 Chat Completions（`reasoning_effort: low`、`max_tokens: 4096`），只回传本任务的提示和助手文本，不回传模型推理内容。日志模式为 `strata-model-pilot`，样本 ID 带 `strata-pilot-` 前缀；不要与 Basalt 日志合并，也不能计入正式矩阵。
 
 ## 构建与测试
 

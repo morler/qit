@@ -13,6 +13,50 @@ import (
 	"time"
 )
 
+func TestStrataPilotRepair(t *testing.T) {
+	exe := pilotTestBinary(t)
+	fixture := dryFixtures()[0]
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		i := int(calls.Add(1)) - 1
+		var body struct{ Messages []json.RawMessage }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || i > 2 || len(body.Messages) != 2+2*i || (i == 1 && !strings.Contains(string(body.Messages[3]), "language-error")) {
+			t.Errorf("unexpected Chat Completions request %d: %v", i, err)
+			w.WriteHeader(400)
+			return
+		}
+		source := []string{"(", fixture.sources["C"][0], fixture.sources["C"][1]}[i]
+		if err := json.NewEncoder(w).Encode(map[string]any{
+			"model":   strataModel,
+			"choices": []any{map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]string{"role": "assistant", "content": source}}},
+			"usage":   map[string]int{"prompt_tokens": 10, "completion_tokens": 2},
+		}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	model, err := newPilotTransport(srv.URL+"/v1/chat/completions", "/v1/chat/completions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.snapshot, model.chat = strataModel, true
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	sample := drySample{ID: strataSamplePrefix + "test", Group: "C"}
+	cmd := exec.CommandContext(ctx, exe, "--launch", "pilot", sample.ID, sample.Group, "0")
+	cmd.Env = []string{}
+	pipe, err := startPilotPipe(ctx, cancel, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pipe.close()
+	stats := &pilotStats{}
+	status, err := runPilotCells(ctx, model, pilotInstruction, sample, fixture, stats, pipe)
+	if err != nil || status != "success" || calls.Load() != 3 || stats.FirstFailure != "language-error" || len(stats.Requests) != 3 || stats.Requests[1].Attempt != "gather-repair" || stats.Requests[1].Usage.Input == nil || *stats.Requests[1].Usage.Input != 10 {
+		t.Fatalf("status=%q, err=%v, calls=%d, stats=%+v", status, err, calls.Load(), stats)
+	}
+}
+
 func TestLocalPilotRepair(t *testing.T) {
 	exe := pilotTestBinary(t)
 	fixture := dryFixtures()[0]

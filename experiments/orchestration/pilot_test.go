@@ -25,6 +25,10 @@ func TestPilotRejectsNonLocalEndpoints(t *testing.T) {
 		if _, err := newPilotModel(endpoint); err == nil {
 			t.Errorf("accepted %q", endpoint)
 		}
+		chat := strings.Replace(endpoint, "/v1/responses", "/v1/chat/completions", 1)
+		if _, err := newPilotTransport(chat, "/v1/chat/completions"); err == nil {
+			t.Errorf("accepted %q", chat)
+		}
 	}
 }
 

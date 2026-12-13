@@ -7,7 +7,6 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
-	"strings"
 )
 
 func PilotWorker(in io.Reader, out io.Writer, sample, group string, index int) error {
@@ -27,7 +26,7 @@ func PilotWorker(in io.Reader, out io.Writer, sample, group string, index int) e
 	scan.Buffer(make([]byte, 4096), frozenDryBudget.sourceBytes*6+3)
 	scan.Split(dryLogLine)
 	fixture := fixtures[index]
-	live, repaired, retry := strings.HasPrefix(sample, basaltSamplePrefix), false, false
+	live, repaired, retry := isLivePilotSample(sample), false, false
 	for i := 0; i < len(fixture.task.Cells); {
 		cell := fixture.task.Cells[i]
 		if retry {

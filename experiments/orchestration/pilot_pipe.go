@@ -69,7 +69,7 @@ func (p *pilotPipe) close() {
 	p.cancel()
 	p.input.Close()
 	if !p.waited {
-		p.cmd.Wait()
+		_ = p.cmd.Wait()
 	}
 }
 

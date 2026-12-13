@@ -20,21 +20,29 @@ type pilotModel struct {
 	endpoint string
 	client   *http.Client
 	snapshot string
+	chat     bool
 }
 
 func newPilotModel(endpoint string) (pilotModel, error) {
+	return newPilotTransport(endpoint, "/v1/responses")
+}
+
+func newPilotTransport(endpoint, path string) (pilotModel, error) {
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "http" || u.User != nil || u.Port() == "" || u.Path != "/v1/responses" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "::1") {
-		return pilotModel{}, errors.New("local pilot requires http://127.0.0.1:PORT/v1/responses or IPv6 loopback")
+	if err != nil || u.Scheme != "http" || u.User != nil || u.Port() == "" || u.Path != path || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "::1") {
+		return pilotModel{}, errors.New("local pilot requires a numeric HTTP loopback endpoint at " + path)
 	}
-	return pilotModel{u.String(), &http.Client{
+	return pilotModel{endpoint: u.String(), snapshot: pilotSnapshot, client: &http.Client{
 		Transport:     &http.Transport{DisableKeepAlives: true},
 		Timeout:       60 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}, pilotSnapshot}, nil
+	}}, nil
 }
 
 func (m pilotModel) request(ctx context.Context, instructions string, input []json.RawMessage, usage *pilotUsage) (string, []json.RawMessage, string, error) {
+	if m.chat {
+		return m.requestChat(ctx, instructions, input, usage)
+	}
 	body, err := json.Marshal(map[string]any{
 		"model": m.snapshot, "instructions": instructions, "input": input,
 		"reasoning": map[string]string{"effort": "low", "summary": "auto"},
@@ -140,12 +148,16 @@ func readPilotUsage(raw json.RawMessage, dst *pilotUsage) {
 	if wire.OutputDetails.Reasoning != nil {
 		wire.Reasoning = wire.OutputDetails.Reasoning
 	}
-	for _, n := range []**int{&wire.Input, &wire.Output, &wire.Cached, &wire.Reasoning} {
+	cleanPilotUsage(&wire.pilotUsage)
+	*dst = wire.pilotUsage
+}
+
+func cleanPilotUsage(usage *pilotUsage) {
+	for _, n := range []**int{&usage.Input, &usage.Output, &usage.Cached, &usage.Reasoning} {
 		if *n != nil && **n < 0 {
 			*n = nil
 		}
 	}
-	*dst = wire.pilotUsage
 }
 
 func pilotSource(output []json.RawMessage) (string, []json.RawMessage, string) {

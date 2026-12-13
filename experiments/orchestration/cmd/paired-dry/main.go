@@ -41,6 +41,10 @@ func run(args []string) error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return orchestration.BasaltPilot(ctx, os.Stdout, ".")
+	case slices.Equal(args, []string{"--strata-pilot"}):
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return orchestration.StrataPilot(ctx, os.Stdout, ".")
 	case len(args) == 2 && args[0] == "--local-pilot":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -50,7 +54,7 @@ func run(args []string) error {
 		defer stop()
 		return orchestration.DryRun(ctx, os.Stdout, ".", len(args) == 1)
 	default:
-		return errors.New("usage: paired-dry [--faults | --basalt-pilot | --local-pilot URL | --check-log FILE | --check-fault-log FILE | --check-pilot-log FILE] (run in experiments/orchestration)")
+		return errors.New("usage: paired-dry [--faults | --basalt-pilot | --strata-pilot | --local-pilot URL | --check-log FILE | --check-fault-log FILE | --check-pilot-log FILE] (run in experiments/orchestration)")
 	}
 }
 
