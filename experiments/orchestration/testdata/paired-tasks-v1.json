@@ -1,0 +1,562 @@
+[
+  {
+    "id": "seq-echo-then-mark",
+    "cells": [
+      {
+        "id": "step",
+        "prompt": "调用 echo 回显「你好」。等它返回后，把它的返回值交给 mark 登记。返回 mark 的结果。",
+        "status": "ok",
+        "output": "你好",
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "你好"
+              },
+              "status": "ok",
+              "value": "你好"
+            }
+          ],
+          [
+            {
+              "tool": "mark",
+              "args": {
+                "id": "你好"
+              },
+              "status": "ok",
+              "value": "你好"
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": [
+      "你好"
+    ]
+  },
+  {
+    "id": "seq-object-id",
+    "cells": [
+      {
+        "id": "one",
+        "prompt": "调用 echo 回显对象 {\"id\":\"甲\"}，等它返回后，用返回对象的 id 调用 mark 登记；返回两次调用的结果组成的数组，echo 结果在前。",
+        "status": "ok",
+        "output": [
+          {
+            "id": "甲"
+          },
+          "甲"
+        ],
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": {
+                  "id": "甲"
+                }
+              },
+              "status": "ok",
+              "value": {
+                "id": "甲"
+              }
+            }
+          ],
+          [
+            {
+              "tool": "mark",
+              "args": {
+                "id": "甲"
+              },
+              "status": "ok",
+              "value": "甲"
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": [
+      "甲"
+    ]
+  },
+  {
+    "id": "filter-even-batch",
+    "cells": [
+      {
+        "id": "filter",
+        "prompt": "从列表 [1,2,3,4,5,6] 选出偶数，对选出的项各调用一次 echo。奇数不调用任何工具。返回所有回显值组成的数组，按原列表顺序；调用开始和结束顺序不限。",
+        "status": "ok",
+        "output": [
+          2,
+          4,
+          6
+        ],
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": 2
+              },
+              "status": "ok",
+              "value": 2
+            }
+          ],
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": 4
+              },
+              "status": "ok",
+              "value": 4
+            }
+          ],
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": 6
+              },
+              "status": "ok",
+              "value": 6
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "filter-by-flag",
+    "cells": [
+      {
+        "id": "pick",
+        "prompt": "从条目 [{\"n\":1,\"ok\":true},{\"n\":2,\"ok\":false},{\"n\":3,\"ok\":true}] 选出 ok 为 true 的项，各用它的 n 调用一次 echo。其余项不调用任何工具。返回所有回显值组成的数组，按原条目顺序；调用开始和结束顺序不限。",
+        "status": "ok",
+        "output": [
+          1,
+          3
+        ],
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": 1
+              },
+              "status": "ok",
+              "value": 1
+            }
+          ],
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": 3
+              },
+              "status": "ok",
+              "value": 3
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "json-roundtrip",
+    "cells": [
+      {
+        "id": "data",
+        "prompt": "调用 echo 回显 {\"items\":[{\"id\":1,\"label\":\"a\"},{\"id\":2,\"label\":\"b\"}]}，把返回值存到全局变量并原样返回。",
+        "status": "ok",
+        "output": {
+          "items": [
+            {
+              "id": 1,
+              "label": "a"
+            },
+            {
+              "id": 2,
+              "label": "b"
+            }
+          ]
+        },
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": {
+                  "items": [
+                    {
+                      "id": 1,
+                      "label": "a"
+                    },
+                    {
+                      "id": 2,
+                      "label": "b"
+                    }
+                  ]
+                }
+              },
+              "status": "ok",
+              "value": {
+                "items": [
+                  {
+                    "id": 1,
+                    "label": "a"
+                  },
+                  {
+                    "id": 2,
+                    "label": "b"
+                  }
+                ]
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "id": "transform",
+        "prompt": "不调用工具。从上一 cell 保存的对象中读取 items 的第一项和第二项，返回对象，first 和 last 分别是两项的 label。",
+        "status": "ok",
+        "output": {
+          "first": "a",
+          "last": "b"
+        },
+        "waves": []
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "text-normalize",
+    "cells": [
+      {
+        "id": "norm",
+        "prompt": "把文本「  Hello   World  」首尾的空格去掉，并把词间的连续空格压成一个。调用 echo 回显所得文本并返回结果。可按字符扫描；不调用其他工具。",
+        "status": "ok",
+        "output": "Hello World",
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "Hello World"
+              },
+              "status": "ok",
+              "value": "Hello World"
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "partial-fail-collect",
+    "cells": [
+      {
+        "id": "collect",
+        "prompt": "对 [\"a\",\"b\",\"c\"] 中的项各调用一次 fail，reason 为项本身。处理预期失败，继续执行，并返回每次失败的消息正文组成的数组（不含错误码），按输入顺序。",
+        "status": "ok",
+        "output": [
+          "a",
+          "b",
+          "c"
+        ],
+        "waves": [
+          [
+            {
+              "tool": "fail",
+              "args": {
+                "reason": "a"
+              },
+              "status": "tool-failure"
+            },
+            {
+              "tool": "fail",
+              "args": {
+                "reason": "b"
+              },
+              "status": "tool-failure"
+            },
+            {
+              "tool": "fail",
+              "args": {
+                "reason": "c"
+              },
+              "status": "tool-failure"
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "partial-fail-echo",
+    "cells": [
+      {
+        "id": "echo-fail",
+        "prompt": "输入为 [3,4,1,2]。前两项各调用 echo 回显该数值；后两项各调用 fail，reason 为该数值的十进制字符串。处理部分失败，返回和输入同序的数组：成功项放回显值，失败项放 null。调用开始和结束顺序不限。",
+        "status": "ok",
+        "output": [
+          3,
+          4,
+          null,
+          null
+        ],
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": 3
+              },
+              "status": "ok",
+              "value": 3
+            },
+            {
+              "tool": "echo",
+              "args": {
+                "value": 4
+              },
+              "status": "ok",
+              "value": 4
+            },
+            {
+              "tool": "fail",
+              "args": {
+                "reason": "1"
+              },
+              "status": "tool-failure"
+            },
+            {
+              "tool": "fail",
+              "args": {
+                "reason": "2"
+              },
+              "status": "tool-failure"
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "cross-accumulate",
+    "cells": [
+      {
+        "id": "sum-first",
+        "prompt": "把 1 到 5 求和，调用 echo 回显总和，把回显值存到全局变量并原样返回。",
+        "status": "ok",
+        "output": 15,
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": 15
+              },
+              "status": "ok",
+              "value": 15
+            }
+          ]
+        ]
+      },
+      {
+        "id": "sum-next",
+        "prompt": "调用 echo 回显 7，把回显值与上一个 cell 保存在全局变量中的数值相加并返回和。",
+        "status": "ok",
+        "output": 22,
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": 7
+              },
+              "status": "ok",
+              "value": 7
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "cross-join",
+    "cells": [
+      {
+        "id": "left",
+        "prompt": "调用 echo 回显「x」，把回显值存到新的全局变量并原样返回。",
+        "status": "ok",
+        "output": "x",
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "x"
+              },
+              "status": "ok",
+              "value": "x"
+            }
+          ]
+        ]
+      },
+      {
+        "id": "right",
+        "prompt": "调用 echo 回显「y」，把回显值存到新的全局变量并原样返回。",
+        "status": "ok",
+        "output": "y",
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "y"
+              },
+              "status": "ok",
+              "value": "y"
+            }
+          ]
+        ]
+      },
+      {
+        "id": "join",
+        "prompt": "不调用工具。读取前两个 cell 保存的变量，按保存顺序拼接文本并返回。",
+        "status": "ok",
+        "output": "xy",
+        "waves": []
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "cancel-echo-recover",
+    "cells": [
+      {
+        "id": "before",
+        "prompt": "调用 echo 回显 \"准备\"，原样返回它的结果。",
+        "status": "ok",
+        "output": "准备",
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "准备"
+              },
+              "status": "ok",
+              "value": "准备"
+            }
+          ]
+        ]
+      },
+      {
+        "id": "probe",
+        "prompt": "先把字符串「恢复甲」写入全局变量 checkpoint，再调用 echo 回显「探针」并等待结果。宿主会在这次 echo 启动后取消当前 cell；不要捕获取消或再调用其他工具。",
+        "status": "cancelled",
+        "cancelOnStart": true,
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "探针"
+              },
+              "status": "dropped"
+            }
+          ]
+        ]
+      },
+      {
+        "id": "after",
+        "prompt": "读取上一个被取消的 cell 留下的全局变量 checkpoint，把其值交给 echo 回显，并原样返回结果。",
+        "status": "ok",
+        "output": "恢复甲",
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "恢复甲"
+              },
+              "status": "ok",
+              "value": "恢复甲"
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": []
+  },
+  {
+    "id": "cancel-after-mark",
+    "cells": [
+      {
+        "id": "seed",
+        "prompt": "调用 mark 登记 \"种子\"，返回它返回的字符串。",
+        "status": "ok",
+        "output": "种子",
+        "waves": [
+          [
+            {
+              "tool": "mark",
+              "args": {
+                "id": "种子"
+              },
+              "status": "ok",
+              "value": "种子"
+            }
+          ]
+        ]
+      },
+      {
+        "id": "probe",
+        "prompt": "先把字符串「恢复乙」写入全局变量 checkpoint，再调用 echo 回显「探针」并等待结果。宿主会在这次 echo 启动后取消当前 cell；不要捕获取消或再调用其他工具。",
+        "status": "cancelled",
+        "cancelOnStart": true,
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "探针"
+              },
+              "status": "dropped"
+            }
+          ]
+        ]
+      },
+      {
+        "id": "after",
+        "prompt": "读取上一个被取消的 cell 留下的全局变量 checkpoint，把其值交给 echo 回显，并原样返回结果。",
+        "status": "ok",
+        "output": "恢复乙",
+        "waves": [
+          [
+            {
+              "tool": "echo",
+              "args": {
+                "value": "恢复乙"
+              },
+              "status": "ok",
+              "value": "恢复乙"
+            }
+          ]
+        ]
+      }
+    ],
+    "marks": [
+      "种子"
+    ]
+  }
+]

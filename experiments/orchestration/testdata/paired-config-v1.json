@@ -1,0 +1,40 @@
+{
+  "version": "paired-v1",
+  "taskFile": "testdata/paired-tasks-v1.json",
+  "guides": {"A": "guides/a.md", "B": "guides/b.md", "C": "guides/c.md"},
+  "model": {
+    "provider": "openai-responses",
+    "endpoint": "https://api.openai.com/v1/responses",
+    "snapshot": "gpt-5-mini-2025-08-07",
+    "reasoningEffort": "low",
+    "reasoningSummary": "auto",
+    "include": ["reasoning.encrypted_content"],
+    "maxOutputTokens": 4096,
+    "store": false,
+    "stream": true,
+    "timeoutMs": 60000,
+    "transportRetries": 0
+  },
+  "runtime": {
+    "mockTools": ["echo", "fail", "mark"],
+    "parallelPerSession": 2,
+    "callsPerCell": 16,
+    "cellTimeoutMs": 2000,
+    "elpsMaxStepsPerCell": 1000000,
+    "maxSourceBytes": 8192,
+    "maxResultBytes": 16384,
+    "addressSpaceBytes": 1073741824,
+    "workerOperationTimeoutMs": 10000,
+    "allowRealTools": false
+  },
+  "design": {
+    "tasks": 12,
+    "repeatsPerTask": 6,
+    "groupOrders": ["ABC", "BCA", "CAB", "ACB", "CBA", "BAC"],
+    "languageRetriesPerTask": 1,
+    "minCompletePairs": 60,
+    "minCompletePairsPerTask": 4,
+    "bootstrapReplicates": 10000,
+    "bootstrapSeed": [76, 1]
+  }
+}
