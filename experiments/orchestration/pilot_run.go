@@ -36,10 +36,12 @@ type pilotStats struct {
 	Requests     []pilotRequestStats `json:"requests"`
 	FirstFailure string              `json:"firstFailure,omitempty"`
 	FailedCalls  map[string]int      `json:"failedCalls,omitempty"`
+	TracePassed  bool                `json:"tracePassed,omitempty"`
 }
 
 type pilotRequestStats struct {
 	Attempt  string     `json:"attempt"`
+	Model    string     `json:"model,omitempty"`
 	Usage    pilotUsage `json:"usage"`
 	ModelMS  int64      `json:"modelMs"`
 	WorkerMS *int64     `json:"workerMs,omitempty"`
@@ -148,6 +150,9 @@ func runPilotSample(ctx context.Context, model pilotModel, instructions string, 
 	pipe, err := openPilotPipe(ctx, sample)
 	if err != nil {
 		stats.FirstFailure = pilotWorkerFailure(err)
+		if sample.Formal && stats.FirstFailure == "infrastructure-failure" {
+			return stats.FirstFailure, fmt.Errorf("formal worker did not pass startup: %w", err)
+		}
 		return stats.FirstFailure, nil
 	}
 	defer pipe.close()
@@ -160,7 +165,7 @@ func runPilotSample(ctx context.Context, model pilotModel, instructions string, 
 
 func runPilotCells(ctx context.Context, model pilotModel, instructions string, sample drySample, fixture dryFixture, stats *pilotStats, pipe *pilotPipe) (string, error) {
 	task := fixture.task
-	live := isLivePilotSample(sample.ID)
+	live := sample.Formal || isLivePilotSample(sample.ID)
 	var input []json.RawMessage
 	var feedback string
 	var outcomes []pairedOutcome
@@ -183,9 +188,15 @@ func runPilotCells(ctx context.Context, model pilotModel, instructions string, s
 			return "infrastructure-failure", nil
 		}
 		input = append(input, msg)
+		if sample.Formal && len(stats.Requests) >= len(task.Cells)+1 {
+			return "infrastructure-failure", errors.New("formal sample reached the frozen request cap")
+		}
 		stats.Requests = append(stats.Requests, pilotRequestStats{Attempt: attempt})
 		request := &stats.Requests[len(stats.Requests)-1]
 		started := time.Now()
+		if sample.Formal {
+			model.reportModel = &request.Model
+		}
 		source, items, status, err := model.request(ctx, instructions, input, &request.Usage)
 		request.ModelMS = time.Since(started).Milliseconds()
 		request.Status = status
@@ -242,7 +253,11 @@ func runPilotCells(ctx context.Context, model pilotModel, instructions string, s
 			prefix.Cells = task.Cells[:i+1]
 			prefix.Marks = pilotMarks(prefix.Cells)
 		}
-		if !scorePaired(prefix, sample.Group, sample.ID, outcomes, pilotAdoptedTrace(reply, failedCell), reply.Marks).passed() {
+		score := scorePaired(prefix, sample.Group, sample.ID, outcomes, pilotAdoptedTrace(reply, failedCell), reply.Marks)
+		if sample.Formal && i+1 == len(task.Cells) {
+			stats.TracePassed = score.TraceOK
+		}
+		if !score.passed() {
 			request.Status = "semantic-failure"
 			return request.Status, nil
 		}

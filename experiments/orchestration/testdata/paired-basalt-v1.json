@@ -1,0 +1,9 @@
+{
+  "version": "paired-basalt-v1",
+  "inherits": "paired-v1",
+  "basePlanSHA256": "6fab58ccfb7618895da2be37fd94b6c43303e880d69027450dfa430c80e28b56",
+  "model": {
+    "endpoint": "http://127.0.0.1:8009/v1/responses",
+    "snapshot": "Qwen4-35B-A3B"
+  }
+}

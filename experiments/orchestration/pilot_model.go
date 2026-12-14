@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,12 +18,13 @@ import (
 const pilotSnapshot = "gpt-5-mini-2025-08-07"
 
 type pilotModel struct {
-	endpoint string
-	client   *http.Client
-	snapshot string
-	chat     bool
-	headers  http.Header
-	effort   string
+	endpoint    string
+	client      *http.Client
+	snapshot    string
+	chat        bool
+	headers     http.Header
+	effort      string
+	reportModel *string
 }
 
 func newPilotModel(endpoint string) (pilotModel, error) {
@@ -61,17 +63,27 @@ func (m pilotModel) request(ctx context.Context, instructions string, input []js
 	if err != nil {
 		return "", nil, "infrastructure-failure", nil
 	}
+	if m.headers != nil {
+		req.Header = m.headers.Clone()
+	} else {
+		req.Header.Set("Authorization", "Bearer synthetic-pilot")
+	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer synthetic-pilot")
 	resp, err := m.client.Do(req)
 	if err != nil {
 		return "", nil, "infrastructure-failure", nil
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		if m.reportModel != nil {
+			switch resp.StatusCode {
+			case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests:
+				return "", nil, "infrastructure-failure", fmt.Errorf("formal model endpoint rejected request: HTTP %d", resp.StatusCode)
+			}
+		}
 		return "", nil, "infrastructure-failure", nil
 	}
-	return readPilotResponse(resp.Body, m.snapshot, usage)
+	return readPilotResponseModel(resp.Body, m.snapshot, usage, m.reportModel)
 }
 
 type pilotEvent struct {
@@ -91,7 +103,7 @@ type pilotUsage struct {
 	Reasoning *int `json:"reasoning_tokens,omitempty"`
 }
 
-func readPilotResponse(in io.Reader, snapshot string, usage *pilotUsage) (string, []json.RawMessage, string, error) {
+func readPilotResponseModel(in io.Reader, snapshot string, usage *pilotUsage, model *string) (string, []json.RawMessage, string, error) {
 	scan := bufio.NewScanner(io.LimitReader(in, dryWireLimit))
 	scan.Buffer(make([]byte, 4096), dryWireLimit)
 	scan.Split(dryLogLine)
@@ -113,20 +125,31 @@ func readPilotResponse(in io.Reader, snapshot string, usage *pilotUsage) (string
 		if err != nil {
 			break
 		}
-		switch event.Type {
-		case "response.completed", "response.incomplete":
-			if event.Response.Model != snapshot {
-				return "", nil, "infrastructure-failure", errors.New("pilot response model differs from requested model")
+		if model != nil && event.Response.Model != "" {
+			*model = event.Response.Model
+			if *model != snapshot {
+				readPilotUsage(event.Response.Usage, usage)
+				return "", nil, "infrastructure-failure", errors.New("response model differs from requested model")
 			}
+		}
+		switch event.Type {
+		case "response.completed", "response.incomplete", "response.failed", "error":
 			readPilotUsage(event.Response.Usage, usage)
-			if event.Type == "response.incomplete" || event.Response.Status != "completed" {
+			terminalModel := event.Type == "response.completed" || event.Type == "response.incomplete"
+			if (terminalModel || event.Response.Model != "") && event.Response.Model != snapshot {
+				return "", nil, "infrastructure-failure", errors.New("response model differs from requested model")
+			}
+			if !terminalModel {
+				return "", nil, "infrastructure-failure", nil
+			}
+			if event.Response.Status != strings.TrimPrefix(event.Type, "response.") {
+				return "", nil, "infrastructure-failure", nil
+			}
+			if event.Type == "response.incomplete" {
 				return "", nil, "model-format-failure", nil
 			}
 			source, items, status := pilotSource(event.Response.Output)
 			return source, items, status, nil
-		case "response.failed", "error":
-			readPilotUsage(event.Response.Usage, usage)
-			return "", nil, "infrastructure-failure", nil
 		}
 	}
 	return "", nil, "infrastructure-failure", nil

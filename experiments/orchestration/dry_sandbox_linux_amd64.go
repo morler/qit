@@ -21,7 +21,9 @@ func pilotCommand(ctx context.Context, sample drySample) (*exec.Cmd, error) {
 		return nil, err
 	}
 	mode := "pilot"
-	if sample.Matrix {
+	if sample.Formal {
+		mode = "matrix-formal"
+	} else if sample.Matrix {
 		mode = "matrix-fixture"
 	}
 	cmd := exec.CommandContext(ctx, self, "--launch", mode, sample.ID, sample.Group, fmt.Sprint(sample.Index))

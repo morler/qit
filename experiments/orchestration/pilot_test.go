@@ -74,12 +74,13 @@ func TestPilotResponseClassification(t *testing.T) {
 		fatal            bool
 	}{
 		{valid, "", false}, {strings.TrimSuffix(valid, "\r\n"), "infrastructure-failure", false},
+		{strings.Replace(valid, `"status":"completed"`, `"status":"failed"`, 1), "infrastructure-failure", false},
 		{pilotSSE("floating-alias", "completed"), "infrastructure-failure", true}, {pilotSSE(pilotSnapshot, "incomplete"), "model-format-failure", false},
 		{pilotSSE(pilotSnapshot, "completed", pilotMessage("refusal", "no")), "model-format-failure", false},
 		{pilotSSE(pilotSnapshot, "completed", pilotMessage("output_text", "1"), pilotMessage("output_text", "2")), "model-format-failure", false},
 		{pilotSSE(pilotSnapshot, "completed", pilotMessage("output_text", strings.Repeat("x", 8193))), "source-limit", false},
 	} {
-		source, _, status, err := readPilotResponse(strings.NewReader(c.response), pilotSnapshot, nil)
+		source, _, status, err := readPilotResponseModel(strings.NewReader(c.response), pilotSnapshot, nil, nil)
 		if status != c.status || (err != nil) != c.fatal || (c.response == valid && source != "1") {
 			t.Errorf("got source length %d, status %q, err %v; want %q fatal=%v", len(source), status, err, c.status, c.fatal)
 		}

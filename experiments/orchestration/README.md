@@ -17,11 +17,11 @@
 - **ELPS 并发边界**：底层 `Session` 也只允许一个 goroutine 求值。本模块未验证 ELPS 默认核心运行时的并发隔离。
 - 取消测试用受控同步点，不靠 sleep 猜时序。调度器原样返回 `context.Cause`，由适配器区分取消、超时和步数耗尽；已经开始但无法作为整批结果返回的调用会记录 `dropped`，已完成的项仍保留 `finish` 记录；若结果未能交给求值器，随后也会记录 `dropped`。
 - 工具宿主接收适配器转换后的 Go 值（`nil`、`bool`、`string`、`int`、`float64`、`[]any`、`map[string]any`），不接收原始 JSON 或语言对象。B 直接读取 VM 自有数据属性，不调用访问器或 toJSON。jsvm 在到达该边界之前可能已把未配对代理替换为 U+FFFD，或折叠了 JS 对象与内置 JSON.parse 中的重复键，适配器无法追溯原值；无效 UTF-8 cell 源码会被拒绝。正式输入仍须符合协议，这一差异尚未通过试跑放行。
-- 默认 ELPS 核心未做能力隔离或累计内存限制。目前只运行固定、受信的测试源码；不要执行模型生成的脚本或接入真实工具。见 [#73 边界探针与放行条件](BOUNDARY.md)。
+- 默认 ELPS 核心未做能力隔离或累计内存限制。不得在隔离 worker 外运行模型生成的脚本，也不得接入真实工具。见 [#73 边界探针与放行条件](BOUNDARY.md)。
 
 ## 配对对照
 
-[#76 预注册](PAIRED.md)冻结任务、评分、语言说明、模型设置和分析规则。当前只用手写固定源码验证评分；#77 完成实际入口隔离复验并获得外部请求授权前，不运行模型生成代码或试跑。
+[#76 预注册](PAIRED.md)冻结任务、评分、语言说明、模型设置和分析规则。离线验收使用固定源码；正式执行模型源码前，须复验实际入口隔离并取得外部请求授权。
 
 正式对照前，可用离线命令生成计划清单。从本目录运行：
 
@@ -48,6 +48,43 @@ PAIRED_PILOT_BIN="$SCRATCH/paired-dry" go test -run '^TestPairedMatrixFixture$' 
 ```
 
 此模式每条样本使用新的隔离进程和回环假端点；只执行编进二进制且逐字匹配的固定源码，不读取真实模型凭据，也不向外部发送请求。日志模式为 `paired-matrix-fixture`，保留请求与求值终态，但不得计入正式矩阵。测试核对全部 216 个结果、360 次假请求和 36 次计划取消。
+
+## 正式矩阵（#78）
+
+正式运行必须单独授权：只把冻结的合成任务和本次对话发送给 OpenAI Responses（`gpt-5-mini-2025-08-07`）；最多 576 次请求，每次最多 4096 个输出 token。不发送用户历史。凭据由宿主从 `OPENAI_API_KEY` 读取，不传给 worker，不写日志。禁用代理、重定向和自动重试，不回退到其他快照。
+
+在本目录、从已提交的干净 Git 修订构建，先离线复验实际 worker 入口：
+
+```sh
+CGO_ENABLED=0 GOPROXY=off go build -buildvcs=true -o "$SCRATCH/paired-dry" ./cmd/paired-dry
+"$SCRATCH/paired-dry" --check-formal-sandbox
+"$SCRATCH/paired-dry" --plan > "$SCRATCH/paired-v1-plan.json"
+```
+
+取得端点、数据和费用授权后，用新的日志路径运行（不要覆盖旧记录）：
+
+```sh
+(umask 077; set -C; "$SCRATCH/paired-dry" --matrix-formal --allow-model-requests=576 \
+    > "$SCRATCH/paired-v1-formal.jsonl" 2> "$SCRATCH/paired-v1-formal.stderr")
+"$SCRATCH/paired-dry" --report-matrix "$SCRATCH/paired-v1-formal.jsonl" > "$SCRATCH/paired-v1-report.json"
+```
+
+保留清单、正式日志和聚合报告。中断或模型快照不符时，不补跑或拼接其他日志；报告保留可核对的前缀和缺失数，但不作继续建议。正式日志不保存源码、诊断正文或对话。报告中的基础设施原因是按失败阶段划分的粗粒度来源，不是预算终止证据。隔离针对本实验的模拟工具，不构成生产接入许可。
+
+## Basalt 本地完整矩阵（paired-basalt-v1）
+
+复用冻结的 paired-v1 计划、任务、评分和配置，冻结文件不改；变体文件 `testdata/paired-basalt-v1.json` 只绑定基础计划清单的 SHA-256 并替换模型端点与快照：本机 Basalt（`http://127.0.0.1:8009/v1/responses`），模型 `Qwen4-35B-A3B`。样本 ID 前缀为 `paired-basalt-v1-`，日志头模式为 `paired-matrix-basalt-v1`。日志独立保存，不与 OpenAI 正式日志、Basalt 试跑或其他变体合并，也不计入 `paired-v1` 正式样本。端点为本机回环，不需要 API 密钥；其余授权、预算（最多 576 次请求，每次最多 4096 个输出 token）、禁用代理与自动重试、中断处理规则与正式矩阵相同。构建、离线复验和干净修订要求同上文。
+
+从本目录运行：
+
+```sh
+(umask 077; set -C; "$SCRATCH/paired-dry" --plan-basalt > "$SCRATCH/paired-basalt-v1-plan.json")
+(umask 077; set -C; "$SCRATCH/paired-dry" --matrix-basalt --allow-model-requests=576 \
+    > "$SCRATCH/paired-basalt-v1-matrix.jsonl" 2> "$SCRATCH/paired-basalt-v1-matrix.stderr")
+"$SCRATCH/paired-dry" --report-basalt "$SCRATCH/paired-basalt-v1-matrix.jsonl" > "$SCRATCH/paired-basalt-v1-report.json"
+```
+
+报告按同一冻结计划（样本 ID 带 `paired-basalt-v1-` 前缀）核对样本、终态和评分，输出缺失与基础设施原因；中断或模型声明不符时不补跑、不拼接其他日志。保留清单、日志和报告。
 
 ## 离线入口（#77）
 

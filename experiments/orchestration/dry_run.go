@@ -18,6 +18,7 @@ type drySample struct {
 	Index    int    `json:"-"`
 	Scenario string `json:"-"`
 	Matrix   bool   `json:"-"`
+	Formal   bool   `json:"-"`
 }
 
 type dryRecord struct {

@@ -22,7 +22,7 @@ func pilotSSEUsage(status string, usage any, output ...any) string {
 func TestPilotUsageUnreported(t *testing.T) {
 	t.Parallel()
 	var usage pilotUsage
-	_, _, status, err := readPilotResponse(strings.NewReader(pilotSSE(pilotSnapshot, "completed", pilotMessage("output_text", "1"))), pilotSnapshot, &usage)
+	_, _, status, err := readPilotResponseModel(strings.NewReader(pilotSSE(pilotSnapshot, "completed", pilotMessage("output_text", "1"))), pilotSnapshot, &usage, nil)
 	if status != "" || err != nil {
 		t.Fatalf("status %q err %v", status, err)
 	}
@@ -34,7 +34,7 @@ func TestPilotUsageUnreported(t *testing.T) {
 func TestPilotUsageDistinguishesZero(t *testing.T) {
 	t.Parallel()
 	var usage pilotUsage
-	readPilotResponse(strings.NewReader(pilotSSEUsage("completed", map[string]any{"input_tokens": 0, "output_tokens": 0}, pilotMessage("output_text", "1"))), pilotSnapshot, &usage)
+	readPilotResponseModel(strings.NewReader(pilotSSEUsage("completed", map[string]any{"input_tokens": 0, "output_tokens": 0}, pilotMessage("output_text", "1"))), pilotSnapshot, &usage, nil)
 	if usage.Input == nil || *usage.Input != 0 || usage.Output == nil || *usage.Output != 0 {
 		t.Fatalf("reported zero lost: %+v", usage)
 	}
@@ -62,7 +62,7 @@ func TestPilotUsageKeepsTerminalStatus(t *testing.T) {
 		{pilotSSEUsage("completed", reported, pilotMessage("output_text", "1"), pilotMessage("output_text", "2")), "model-format-failure"},
 	} {
 		var got pilotUsage
-		_, _, status, err := readPilotResponse(strings.NewReader(c.response), pilotSnapshot, &got)
+		_, _, status, err := readPilotResponseModel(strings.NewReader(c.response), pilotSnapshot, &got, nil)
 		if status != c.status || err != nil {
 			t.Errorf("got status %q err %v; want %q", status, err, c.status)
 		}
@@ -75,7 +75,7 @@ func TestPilotUsageKeepsTerminalStatus(t *testing.T) {
 func TestPilotUsageFailureStillRecords(t *testing.T) {
 	t.Parallel()
 	var usage pilotUsage
-	_, _, status, err := readPilotResponse(strings.NewReader(pilotSSEUsage("failed", map[string]any{"input_tokens": 9, "output_tokens": 0}, pilotMessage("output_text", "1"))), pilotSnapshot, &usage)
+	_, _, status, err := readPilotResponseModel(strings.NewReader(pilotSSEUsage("failed", map[string]any{"input_tokens": 9, "output_tokens": 0}, pilotMessage("output_text", "1"))), pilotSnapshot, &usage, nil)
 	if status != "infrastructure-failure" || err != nil {
 		t.Fatalf("status %q err %v", status, err)
 	}
@@ -86,11 +86,11 @@ func TestPilotUsageFailureStillRecords(t *testing.T) {
 
 func TestPilotUsageNilSafeAndCaseInsensitive(t *testing.T) {
 	t.Parallel()
-	if _, _, status, err := readPilotResponse(strings.NewReader(pilotSSEUsage("completed", map[string]any{"Input_Tokens": 4}, pilotMessage("output_text", "1"))), pilotSnapshot, nil); status != "" || err != nil {
+	if _, _, status, err := readPilotResponseModel(strings.NewReader(pilotSSEUsage("completed", map[string]any{"Input_Tokens": 4}, pilotMessage("output_text", "1"))), pilotSnapshot, nil, nil); status != "" || err != nil {
 		t.Fatalf("nil usage must be ignored: %q %v", status, err)
 	}
 	var usage pilotUsage
-	readPilotResponse(strings.NewReader(pilotSSEUsage("completed", map[string]any{"input_Tokens": 4}, pilotMessage("output_text", "1"))), pilotSnapshot, &usage)
+	readPilotResponseModel(strings.NewReader(pilotSSEUsage("completed", map[string]any{"input_Tokens": 4}, pilotMessage("output_text", "1"))), pilotSnapshot, &usage, nil)
 	if usage.Input == nil || *usage.Input != 4 {
 		t.Fatalf("case-insensitive match lost: %+v", usage)
 	}
@@ -105,12 +105,12 @@ func TestPilotUsageNestedAndMalformed(t *testing.T) {
 		"output_tokens_details": map[string]any{"reasoning_tokens": 3},
 	}
 	out := pilotMessage("output_text", "1")
-	_, _, status, err := readPilotResponse(strings.NewReader(pilotSSEUsage("completed", nested, out)), pilotSnapshot, &usage)
+	_, _, status, err := readPilotResponseModel(strings.NewReader(pilotSSEUsage("completed", nested, out)), pilotSnapshot, &usage, nil)
 	if status != "" || err != nil || usage.Input != nil || usage.Output == nil || *usage.Output != 9 || usage.Cached == nil || *usage.Cached != 0 || usage.Reasoning == nil || *usage.Reasoning != 3 {
 		t.Fatalf("nested usage misread: %q %v %+v", status, err, usage)
 	}
 	usage = pilotUsage{}
-	_, _, status, err = readPilotResponse(strings.NewReader(pilotSSEUsage("completed", map[string]any{"input_tokens": "unknown"}, out)), pilotSnapshot, &usage)
+	_, _, status, err = readPilotResponseModel(strings.NewReader(pilotSSEUsage("completed", map[string]any{"input_tokens": "unknown"}, out)), pilotSnapshot, &usage, nil)
 	if status != "" || err != nil || usage != (pilotUsage{}) {
 		t.Fatalf("malformed usage changed response: %q %v %+v", status, err, usage)
 	}
