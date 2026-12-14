@@ -1,7 +1,7 @@
 ---
 id: 69
 title: 原型与对照测试：ELPS 求值 + Bass 风格工具编排
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -27,7 +27,8 @@ relations:
         - 77
         - 78
 created: "2026-12-12"
-updated: "2026-12-12"
+updated: "2026-12-14"
+closed: "2026-12-14"
 ---
 
 ## 目标
@@ -58,3 +59,7 @@ updated: "2026-12-12"
 - 协议定稿后开始 #76 冻结任务和评分；cell 就绪后开始 #73 验证能力与资源边界；协议和 cell 都就绪后开始 #72 实现模拟工具和调度。
 - 调度就绪后，并行完成 #74 的 C 组和 #75 的 A/B 组。通过能力边界检查、两套适配验收和实验设计后，才进入 #77 试跑；试跑通过后执行 #78 正式对照并给出决策。
 - 父任务在子任务完成后收口。能力验证只决定模拟试跑是否可放行，并记录生产阻塞项；真实工具接入不在本期范围。外部模型请求须先取得授权。
+
+## Note 2026-12-14
+
+收口：#70–#78 已完成。独立原型与复现入口见 experiments/orchestration/README.md；本机 Basalt 完整对照及决策见 experiments/orchestration/PAIRED-BASALT.md（034e9ca）。两项对比均未达到预注册门槛，维持现有 jsvm 默认 run，不推进 JS 编排原语或 ELPS；原 OpenAI 矩阵未运行，生产接入边界未验证。收口复查通过无 cgo 离线单测和 --faults / --check-fault-log。
