@@ -73,6 +73,8 @@ CGO_ENABLED=0 GOPROXY=off go build -buildvcs=true -o "$SCRATCH/paired-dry" ./cmd
 
 ## Basalt 本地完整矩阵（paired-basalt-v1）
 
+本次 #78 只使用 Basalt 完整矩阵，放弃 OpenAI 矩阵。见[结果和决策](PAIRED-BASALT.md)。
+
 复用冻结的 paired-v1 计划、任务、评分和配置，冻结文件不改；变体文件 `testdata/paired-basalt-v1.json` 只绑定基础计划清单的 SHA-256 并替换模型端点与快照：本机 Basalt（`http://127.0.0.1:8009/v1/responses`），模型 `Qwen4-35B-A3B`。样本 ID 前缀为 `paired-basalt-v1-`，日志头模式为 `paired-matrix-basalt-v1`。日志独立保存，不与 OpenAI 正式日志、Basalt 试跑或其他变体合并，也不计入 `paired-v1` 正式样本。端点为本机回环，不需要 API 密钥；其余授权、预算（最多 576 次请求，每次最多 4096 个输出 token）、禁用代理与自动重试、中断处理规则与正式矩阵相同。构建、离线复验和干净修订要求同上文。
 
 从本目录运行：

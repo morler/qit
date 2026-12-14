@@ -1,0 +1,350 @@
+{
+  "Header": {
+    "kind": "header",
+    "mode": "paired-matrix-basalt-v1",
+    "planSHA256": "9eb9d9d33e218f6c9ae5acfa75f35ac85e8529cad8d310bde0f5614520f687c2",
+    "SourceRevision": "cc55126f1a46302362b892f2e4bb1f79589879dc",
+    "GoVersion": "go1.27.5",
+    "ExecutableSHA256": "62833854b1d76fee50f7ddec88298774bead04d70357efe8c69c08adce33c24e",
+    "Isolation": "bwrap-linux-amd64-v1",
+    "Snapshot": "Qwen4-35B-A3B",
+    "Modified": false
+  },
+  "Accepted": true,
+  "Missing": null,
+  "Infrastructure": null,
+  "Analysis": {
+    "Groups": {
+      "A": {
+        "Planned": 72,
+        "Started": 72,
+        "Missing": 0,
+        "Evaluable": 72,
+        "FirstKnown": 72,
+        "FirstPassed": 34,
+        "FinalPassed": 43,
+        "LanguageErrors": 10,
+        "TracePassed": 48,
+        "Repairs": 10,
+        "InfraRepairs": 0,
+        "FirstLower": 0.4722222222222222,
+        "FirstUpper": 0.4722222222222222,
+        "RepairsPerTask": 0.1388888888888889,
+        "FirstFailures": {
+          "language-error": 10,
+          "model-format-failure": 11,
+          "semantic-failure": 17
+        },
+        "TerminalStatuses": {
+          "model-format-failure": 11,
+          "semantic-failure": 18,
+          "success": 43
+        },
+        "FailedCalls": {},
+        "Metrics": {
+          "cachedTokens": {
+            "Mean": 503.0138888888889,
+            "Median": 0,
+            "N": 72
+          },
+          "inputTokens": {
+            "Mean": 1017.5277777777778,
+            "Median": 521.5,
+            "N": 72
+          },
+          "modelMs": {
+            "Mean": 2465.5555555555557,
+            "Median": 1879.5,
+            "N": 72
+          },
+          "outputTokens": {
+            "Mean": 345.9166666666667,
+            "Median": 216.5,
+            "N": 72
+          },
+          "reasoningTokens": {
+            "Mean": 277.7638888888889,
+            "Median": 138.5,
+            "N": 72
+          },
+          "requests": {
+            "Mean": 1.6388888888888888,
+            "Median": 1,
+            "N": 72
+          },
+          "workerMs": {
+            "Mean": 0.6065573770491803,
+            "Median": 0,
+            "N": 61
+          }
+        }
+      },
+      "B": {
+        "Planned": 72,
+        "Started": 72,
+        "Missing": 0,
+        "Evaluable": 72,
+        "FirstKnown": 72,
+        "FirstPassed": 14,
+        "FinalPassed": 14,
+        "LanguageErrors": 0,
+        "TracePassed": 27,
+        "Repairs": 0,
+        "InfraRepairs": 0,
+        "FirstLower": 0.19444444444444445,
+        "FirstUpper": 0.19444444444444445,
+        "RepairsPerTask": 0,
+        "FirstFailures": {
+          "model-format-failure": 18,
+          "semantic-failure": 40
+        },
+        "TerminalStatuses": {
+          "model-format-failure": 18,
+          "semantic-failure": 40,
+          "success": 14
+        },
+        "FailedCalls": {},
+        "Metrics": {
+          "cachedTokens": {
+            "Mean": 204.43055555555554,
+            "Median": 0,
+            "N": 72
+          },
+          "inputTokens": {
+            "Mean": 702.625,
+            "Median": 504,
+            "N": 72
+          },
+          "modelMs": {
+            "Mean": 1851.8055555555557,
+            "Median": 1389,
+            "N": 72
+          },
+          "outputTokens": {
+            "Mean": 237.34722222222223,
+            "Median": 155,
+            "N": 72
+          },
+          "reasoningTokens": {
+            "Mean": 172.61111111111111,
+            "Median": 81.5,
+            "N": 72
+          },
+          "requests": {
+            "Mean": 1.25,
+            "Median": 1,
+            "N": 72
+          },
+          "workerMs": {
+            "Mean": 0,
+            "Median": 0,
+            "N": 54
+          }
+        }
+      },
+      "C": {
+        "Planned": 72,
+        "Started": 72,
+        "Missing": 0,
+        "Evaluable": 72,
+        "FirstKnown": 72,
+        "FirstPassed": 23,
+        "FinalPassed": 30,
+        "LanguageErrors": 16,
+        "TracePassed": 45,
+        "Repairs": 16,
+        "InfraRepairs": 0,
+        "FirstLower": 0.3194444444444444,
+        "FirstUpper": 0.3194444444444444,
+        "RepairsPerTask": 0.2222222222222222,
+        "FirstFailures": {
+          "language-error": 16,
+          "semantic-failure": 33
+        },
+        "TerminalStatuses": {
+          "language-error": 4,
+          "semantic-failure": 38,
+          "success": 30
+        },
+        "FailedCalls": {
+          "echo": 13,
+          "fail": 10
+        },
+        "Metrics": {
+          "cachedTokens": {
+            "Mean": 535.6111111111111,
+            "Median": 0,
+            "N": 72
+          },
+          "inputTokens": {
+            "Mean": 1081.125,
+            "Median": 542,
+            "N": 72
+          },
+          "modelMs": {
+            "Mean": 3604.1944444444443,
+            "Median": 2464.5,
+            "N": 72
+          },
+          "outputTokens": {
+            "Mean": 546.6666666666666,
+            "Median": 364,
+            "N": 72
+          },
+          "reasoningTokens": {
+            "Mean": 460.5833333333333,
+            "Median": 288,
+            "N": 72
+          },
+          "requests": {
+            "Mean": 1.5555555555555556,
+            "Median": 1,
+            "N": 72
+          },
+          "workerMs": {
+            "Mean": 0.1388888888888889,
+            "Median": 0,
+            "N": 72
+          }
+        }
+      }
+    },
+    "CompleteGroups": {
+      "A": {
+        "Planned": 72,
+        "Started": 72,
+        "Missing": 0,
+        "Evaluable": 72,
+        "FirstKnown": 72,
+        "FirstPassed": 34,
+        "FinalPassed": 43,
+        "LanguageErrors": 10,
+        "TracePassed": 48,
+        "Repairs": 10,
+        "InfraRepairs": 0,
+        "FirstLower": 0.4722222222222222,
+        "FirstUpper": 0.4722222222222222,
+        "RepairsPerTask": 0.1388888888888889,
+        "FirstFailures": {
+          "language-error": 10,
+          "model-format-failure": 11,
+          "semantic-failure": 17
+        },
+        "TerminalStatuses": {
+          "model-format-failure": 11,
+          "semantic-failure": 18,
+          "success": 43
+        },
+        "FailedCalls": {},
+        "Metrics": {}
+      },
+      "B": {
+        "Planned": 72,
+        "Started": 72,
+        "Missing": 0,
+        "Evaluable": 72,
+        "FirstKnown": 72,
+        "FirstPassed": 14,
+        "FinalPassed": 14,
+        "LanguageErrors": 0,
+        "TracePassed": 27,
+        "Repairs": 0,
+        "InfraRepairs": 0,
+        "FirstLower": 0.19444444444444445,
+        "FirstUpper": 0.19444444444444445,
+        "RepairsPerTask": 0,
+        "FirstFailures": {
+          "model-format-failure": 18,
+          "semantic-failure": 40
+        },
+        "TerminalStatuses": {
+          "model-format-failure": 18,
+          "semantic-failure": 40,
+          "success": 14
+        },
+        "FailedCalls": {},
+        "Metrics": {}
+      },
+      "C": {
+        "Planned": 72,
+        "Started": 72,
+        "Missing": 0,
+        "Evaluable": 72,
+        "FirstKnown": 72,
+        "FirstPassed": 23,
+        "FinalPassed": 30,
+        "LanguageErrors": 16,
+        "TracePassed": 45,
+        "Repairs": 16,
+        "InfraRepairs": 0,
+        "FirstLower": 0.3194444444444444,
+        "FirstUpper": 0.3194444444444444,
+        "RepairsPerTask": 0.2222222222222222,
+        "FirstFailures": {
+          "language-error": 16,
+          "semantic-failure": 33
+        },
+        "TerminalStatuses": {
+          "language-error": 4,
+          "semantic-failure": 38,
+          "success": 30
+        },
+        "FailedCalls": {
+          "echo": 13,
+          "fail": 10
+        },
+        "Metrics": {}
+      }
+    },
+    "CompletePairs": 72,
+    "PairsByTask": {
+      "cancel-after-mark": 6,
+      "cancel-echo-recover": 6,
+      "cross-accumulate": 6,
+      "cross-join": 6,
+      "filter-by-flag": 6,
+      "filter-even-batch": 6,
+      "json-roundtrip": 6,
+      "partial-fail-collect": 6,
+      "partial-fail-echo": 6,
+      "seq-echo-then-mark": 6,
+      "seq-object-id": 6,
+      "text-normalize": 6
+    },
+    "Contrasts": {
+      "B-A": {
+        "FirstSuccessPP": {
+          "Estimate": -27.77777777777778,
+          "Lower": -47.22222222222222,
+          "Upper": -8.333333333333334
+        },
+        "RepairsPerTask": {
+          "Estimate": -0.1388888888888889,
+          "Lower": -0.3333333333333333,
+          "Upper": 0
+        },
+        "WorthContinuing": false
+      },
+      "C-B": {
+        "FirstSuccessPP": {
+          "Estimate": 12.500000000000002,
+          "Lower": 1.388888888888889,
+          "Upper": 26.38888888888889
+        },
+        "RepairsPerTask": {
+          "Estimate": 0.2222222222222222,
+          "Lower": 0.06944444444444443,
+          "Upper": 0.4166666666666667
+        },
+        "WorthContinuing": false
+      }
+    },
+    "Decision": "维持现状",
+    "Reasons": null,
+    "Limitations": [
+      "仅适用于 12 个合成任务及冻结快照；模型仍有随机性。",
+      "缺失会造成选择偏差；引擎预算不等价；样本量有限。",
+      "不构成生产授权；白名单、累计内存及真实工具权限仍未验证。"
+    ]
+  }
+}
