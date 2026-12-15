@@ -30,9 +30,9 @@ func subagentRefsNote(cwd string, refs []subagentRef) (string, error) {
 	}
 	root := realPath(cwd)
 	for i, ref := range refs {
-		path := filepath.Clean(ref.Path)
-		if len(ref.Path) > maxSubagentRefPath || !filepath.IsLocal(ref.Path) || path == "." || path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(ref.Path, EmbeddedPrefix) || strings.IndexFunc(ref.Path, unicode.IsControl) >= 0 {
-			return "", fmt.Errorf("refs[%d]: expected a workdir-relative file path of at most %d bytes without control characters", i, maxSubagentRefPath)
+		path, err := cleanSubagentRefPath(ref.Path)
+		if err != nil {
+			return "", fmt.Errorf("refs[%d]: %w", i, err)
 		}
 		if err := checkSubagentRefPath(filepath.Join(root, path), root); err != nil {
 			return "", fmt.Errorf("refs[%d]: %w", i, err)
@@ -47,6 +47,27 @@ func subagentRefsNote(cwd string, refs []subagentRef) (string, error) {
 		return "", err
 	}
 	return "File references (paths and optional read offsets/limits; no file contents):\n" + string(data), nil
+}
+
+func cleanSubagentRefPath(raw string) (string, error) {
+	badPath := fmt.Errorf("expected a workdir-relative file path of at most %d bytes without control characters", maxSubagentRefPath)
+	if len(raw) > maxSubagentRefPath {
+		return "", badPath
+	}
+	if strings.IndexFunc(raw, unicode.IsControl) >= 0 {
+		return "", badPath
+	}
+	if strings.HasPrefix(raw, EmbeddedPrefix) {
+		return "", badPath
+	}
+	if !filepath.IsLocal(raw) {
+		return "", badPath
+	}
+	path := filepath.Clean(raw)
+	if path == "." || path == "~" || strings.HasPrefix(path, "~/") {
+		return "", badPath
+	}
+	return path, nil
 }
 
 func checkSubagentRefPath(path, root string) error {

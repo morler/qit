@@ -103,3 +103,33 @@ func TestSubagentRefsValidation(t *testing.T) {
 	k.want(`return (await subagent("x", {refs: [{path:"./inside/missing.go",offset:3,limit:2}]})).report`,
 		"x\nFile references (paths and optional read offsets/limits; no file contents):\n"+`[{"path":"inside/missing.go","offset":3,"limit":2}]`)
 }
+
+func TestCleanSubagentRefPath(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", maxSubagentRefPath+1)
+	for _, bad := range []struct{ name, raw string }{
+		{"empty", ""},
+		{"absolute", "/secret"},
+		{"parent", "../secret"},
+		{"dot", "."},
+		{"tilde", "~"},
+		{"tilde path", "~/secret"},
+		{"embedded", "qit://secret"},
+		{"too long", long},
+		{"control", "bad\tfile"},
+	} {
+		if _, err := cleanSubagentRefPath(bad.raw); err == nil || !strings.Contains(err.Error(), "workdir-relative file path") {
+			t.Errorf("%s: got %v, want workdir-relative error", bad.name, err)
+		}
+	}
+	for _, ok := range []struct{ raw, want string }{
+		{"a.go", "a.go"},
+		{"./inside/../a.go", "a.go"},
+		{strings.Repeat("a", maxSubagentRefPath), strings.Repeat("a", maxSubagentRefPath)},
+	} {
+		got, err := cleanSubagentRefPath(ok.raw)
+		if err != nil || got != ok.want {
+			t.Errorf("cleanSubagentRefPath(%q) = %q, %v; want %q", ok.raw, got, err, ok.want)
+		}
+	}
+}
