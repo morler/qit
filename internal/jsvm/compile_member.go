@@ -7,6 +7,23 @@ type getIC struct {
 	hshape *hclass
 }
 
+func (ic *getIC) hit(o *object) (Value, bool) {
+	if o.shape != ic.shape {
+		return Value{}, false
+	}
+	if ic.holder == nil {
+		return o.slots[ic.idx], true
+	}
+	if ic.holder.shape == ic.hshape {
+		return ic.holder.slots[ic.idx], true
+	}
+	return Value{}, false
+}
+
+func chainShortcut(v Value, optional bool) bool {
+	return v.isShort() || (optional && v.isNullish())
+}
+
 type setIC struct {
 	shape *hclass
 	idx   int
@@ -25,13 +42,8 @@ func (c *compiler) member(m *memberNode) expr {
 	prop := c.expr(m.prop)
 	return func(f *frame) Value {
 		ov := obj(f)
-		if inChain {
-			if ov.isShort() {
-				return shortV
-			}
-			if optional && ov.isNullish() {
-				return shortV
-			}
+		if inChain && chainShortcut(ov, optional) {
+			return shortV
 		}
 		kv := prop(f)
 		if o, ok := ov.r.(*object); ok && o.class == classArray && kv.r == nil {
@@ -53,10 +65,8 @@ func (c *compiler) namedGet(obj expr, name string, p int32, inChain, optional bo
 	if name == "length" {
 		return func(f *frame) Value {
 			ov := obj(f)
-			if inChain {
-				if ov.isShort() || (optional && ov.isNullish()) {
-					return shortV
-				}
+			if inChain && chainShortcut(ov, optional) {
+				return shortV
 			}
 			switch r := ov.r.(type) {
 			case *object:
@@ -72,19 +82,12 @@ func (c *compiler) namedGet(obj expr, name string, p int32, inChain, optional bo
 	}
 	return func(f *frame) Value {
 		ov := obj(f)
-		if inChain {
-			if ov.isShort() || (optional && ov.isNullish()) {
-				return shortV
-			}
+		if inChain && chainShortcut(ov, optional) {
+			return shortV
 		}
 		if o, ok := ov.r.(*object); ok {
-			if o.shape == ic.shape {
-				if ic.holder == nil {
-					return o.slots[ic.idx]
-				}
-				if ic.holder.shape == ic.hshape {
-					return ic.holder.slots[ic.idx]
-				}
+			if v, ok := ic.hit(o); ok {
+				return v
 			}
 			f.pos = p
 			return f.vm.getCached(o, key, ic, ov)
@@ -177,13 +180,8 @@ func (c *compiler) call(t *callNode) expr {
 			ic := &getIC{}
 			getter = func(f *frame, ov Value) Value {
 				if o, ok := ov.r.(*object); ok {
-					if o.shape == ic.shape {
-						if ic.holder == nil {
-							return o.slots[ic.idx]
-						}
-						if ic.holder.shape == ic.hshape {
-							return ic.holder.slots[ic.idx]
-						}
+					if v, ok := ic.hit(o); ok {
+						return v
 					}
 					return f.vm.getCached(o, key, ic, ov)
 				}
@@ -196,10 +194,8 @@ func (c *compiler) call(t *callNode) expr {
 		mOptional := m.optional
 		return func(f *frame) Value {
 			ov := obj(f)
-			if inChain {
-				if ov.isShort() || (mOptional && ov.isNullish()) {
-					return shortV
-				}
+			if inChain && chainShortcut(ov, mOptional) {
+				return shortV
 			}
 			f.pos = p
 			fnV := getter(f, ov)
@@ -223,10 +219,8 @@ func (c *compiler) call(t *callNode) expr {
 	callee := c.expr(t.callee)
 	return func(f *frame) Value {
 		fnV := callee(f)
-		if inChain {
-			if fnV.isShort() || (optional && fnV.isNullish()) {
-				return shortV
-			}
+		if inChain && chainShortcut(fnV, optional) {
+			return shortV
 		}
 		vm := f.vm
 		sp := vm.sp
