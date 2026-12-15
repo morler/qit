@@ -41,6 +41,54 @@ type request struct {
 	Params json.RawMessage `json:"params"`
 }
 
+type rootsRequest struct {
+	JSONRPC string `json:"jsonrpc"`
+	ID      int    `json:"id"`
+	Method  string `json:"method"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type response struct {
+	JSONRPC string    `json:"jsonrpc"`
+	ID      int64     `json:"id"`
+	Result  any       `json:"result,omitempty"`
+	Error   *rpcError `json:"error,omitempty"`
+}
+
+type serverInfo struct {
+	Name string `json:"name"`
+}
+
+type initializeResult struct {
+	ProtocolVersion string         `json:"protocolVersion"`
+	Capabilities    map[string]any `json:"capabilities"`
+	ServerInfo      serverInfo     `json:"serverInfo"`
+}
+
+type toolDef struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+}
+
+type listResult struct {
+	Tools      []toolDef `json:"tools"`
+	NextCursor string    `json:"nextCursor,omitempty"`
+}
+
+type contentBlock struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type callResult struct {
+	Content []contentBlock `json:"content"`
+}
+
 func Serve(in io.Reader, w io.Writer) {
 	if p := os.Getenv(PidEnv); p != "" {
 		_ = os.WriteFile(p, []byte(strconv.Itoa(os.Getpid())), 0o600)
@@ -54,7 +102,7 @@ func Serve(in io.Reader, w io.Writer) {
 			continue
 		}
 		if req.Method == "initialize" {
-			_ = out.Encode(map[string]any{"jsonrpc": "2.0", "id": 99, "method": "roots/list"})
+			_ = out.Encode(rootsRequest{JSONRPC: "2.0", ID: 99, Method: "roots/list"})
 		}
 		_ = out.Encode(respond(req))
 	}
@@ -67,55 +115,67 @@ func linger() {
 	}
 }
 
-func respond(req request) map[string]any {
-	msg := map[string]any{"jsonrpc": "2.0", "id": *req.ID}
+func respond(req request) response {
+	msg := response{JSONRPC: "2.0", ID: *req.ID}
 	switch req.Method {
 	case "initialize":
-		msg["result"] = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "fake"}}
+		msg.Result = initializeResult{
+			ProtocolVersion: "2025-06-18",
+			Capabilities:    map[string]any{"tools": map[string]any{}},
+			ServerInfo:      serverInfo{Name: "fake"},
+		}
 	case "tools/list":
-		msg["result"] = listTools(req.Params)
+		msg.Result = listTools(req.Params)
 	case "tools/call":
 		result, err := callTool(req.Params)
 		if err != nil {
-			msg["error"] = map[string]any{"code": -32602, "message": err.Error()}
+			msg.Error = &rpcError{Code: -32602, Message: err.Error()}
 		} else {
-			msg["result"] = result
+			msg.Result = result
 		}
 	}
 	return msg
 }
 
-func listTools(params json.RawMessage) map[string]any {
+func listTools(params json.RawMessage) listResult {
 	var p struct{ Cursor string }
 	_ = json.Unmarshal(params, &p)
 	if p.Cursor == "" {
-		return map[string]any{"tools": toolDefs(page1), "nextCursor": "page2"}
+		return listResult{Tools: toolDefs(page1), NextCursor: "page2"}
 	}
-	return map[string]any{"tools": append(toolDefs(page2), bulkTools()...)}
+	return listResult{Tools: append(toolDefs(page2), bulkTools()...)}
 }
 
-func bulkTools() []any {
+func bulkTools() []toolDef {
 	n, _ := strconv.Atoi(os.Getenv(BulkEnv))
-	var defs []any
+	var defs []toolDef
 	for i := range n {
 		props := map[string]any{}
 		for j := range 8 {
 			props[fmt.Sprintf("field_%d", j)] = map[string]any{"type": "string", "description": strings.Repeat("padding ", 4)}
 		}
-		defs = append(defs, map[string]any{"name": fmt.Sprintf("bulk_%03d", i), "description": fmt.Sprintf("Bulk tool number %d", i), "inputSchema": map[string]any{"type": "object", "properties": props}})
+		defs = append(defs, toolDef{
+			Name:        fmt.Sprintf("bulk_%03d", i),
+			Description: fmt.Sprintf("Bulk tool number %d", i),
+			InputSchema: map[string]any{"type": "object", "properties": props},
+		})
 	}
 	return defs
 }
 
-func toolDefs(names []string) []any {
-	var defs []any
+func toolDefs(names []string) []toolDef {
+	var defs []toolDef
 	for _, n := range names {
-		defs = append(defs, map[string]any{"name": n, "description": descriptions[n], "inputSchema": map[string]any{"type": "object"}})
+		defs = append(defs, toolDef{
+			Name:        n,
+			Description: descriptions[n],
+			InputSchema: map[string]any{"type": "object"},
+		})
 	}
 	return defs
 }
 
-func callTool(params json.RawMessage) (map[string]any, error) {
+func callTool(params json.RawMessage) (callResult, error) {
 	var p struct {
 		Name      string
 		Arguments map[string]any
@@ -123,9 +183,9 @@ func callTool(params json.RawMessage) (map[string]any, error) {
 	_ = json.Unmarshal(params, &p)
 	logCall(p.Name)
 	if !slices.Contains(page1, p.Name) && !slices.Contains(page2, p.Name) && !strings.HasPrefix(p.Name, "bulk_") {
-		return nil, fmt.Errorf("fake server: no tool %s", p.Name)
+		return callResult{}, fmt.Errorf("fake server: no tool %s", p.Name)
 	}
-	return map[string]any{"content": []any{map[string]any{"type": "text", "text": fmt.Sprintf("%s:%v", p.Name, p.Arguments["text"])}}}, nil
+	return callResult{Content: []contentBlock{{Type: "text", Text: fmt.Sprintf("%s:%v", p.Name, p.Arguments["text"])}}}, nil
 }
 
 func logCall(name string) {

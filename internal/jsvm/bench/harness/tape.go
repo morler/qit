@@ -126,12 +126,8 @@ func realAnswer(name, args string) (Answer, int) {
 	}
 	j, _ := json.Marshal(v)
 	big := 0
-	if name == "mcp" {
-		if m, ok := v.(map[string]any); ok {
-			if nodes, ok := m["nodes"].([]map[string]any); ok {
-				big = len(nodes)
-			}
-		}
+	if page, ok := v.(issuesPage); ok {
+		big = len(page.Nodes)
 	}
 	return Answer{OK: true, Val: string(j)}, big
 }

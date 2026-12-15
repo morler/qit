@@ -13,19 +13,59 @@ import (
 	"time"
 )
 
-func bigIssues(n int) any {
+type issueState struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+type issueAssignee struct {
+	Name string `json:"name"`
+}
+
+type issueNode struct {
+	Assignee    issueAssignee `json:"assignee"`
+	Description string        `json:"description"`
+	Estimate    int           `json:"estimate"`
+	ID          string        `json:"id"`
+	Identifier  string        `json:"identifier"`
+	Labels      []string      `json:"labels"`
+	Priority    int           `json:"priority"`
+	State       issueState    `json:"state"`
+	Title       string        `json:"title"`
+}
+
+type issuePageInfo struct {
+	HasNextPage bool `json:"hasNextPage"`
+}
+
+type issuesPage struct {
+	Nodes    []issueNode   `json:"nodes"`
+	PageInfo issuePageInfo `json:"pageInfo"`
+}
+
+type bashOutput struct {
+	ExitCode int    `json:"exit_code"`
+	Output   string `json:"output"`
+}
+
+func bigIssues(n int) issuesPage {
 	states := []string{"Todo", "In Progress", "Done", "Backlog", "Canceled"}
 	names := []string{"ana", "bo", "cy", "ana"}
-	nodes := make([]map[string]any, n)
+	nodes := make([]issueNode, n)
 	for i := range nodes {
-		nodes[i] = map[string]any{
-			"id": fmt.Sprintf("uuid-%06d", i), "identifier": fmt.Sprintf("SER-%d", 1000+i), "title": fmt.Sprintf("Issue number %d about %s", i, []string{"auth", "billing", "search", "ui"}[i%4]),
-			"description": strings.Repeat("Lorem ipsum dolor sit amet, consectetur adipiscing elit. ", 8+i%5),
-			"state":       map[string]any{"name": states[i%5], "type": "x"}, "priority": (i / 5) % 5, "estimate": i % 8,
-			"assignee": map[string]any{"name": names[i%4]}, "labels": []string{"a", "b"}[:i%3%2+1],
+		nodes[i] = issueNode{
+			Assignee:    issueAssignee{Name: names[i%4]},
+			Description: strings.Repeat("Lorem ipsum dolor sit amet, consectetur adipiscing elit. ", 8+i%5),
+			Estimate:    i % 8,
+			ID:          fmt.Sprintf("uuid-%06d", i),
+			Identifier:  fmt.Sprintf("SER-%d", 1000+i),
+			Labels:      []string{"a", "b"}[:i%3%2+1],
+			Priority:    (i / 5) % 5,
+			State:       issueState{Name: states[i%5], Type: "x"},
+			Title:       fmt.Sprintf("Issue number %d about %s", i, []string{"auth", "billing", "search", "ui"}[i%4]),
 		}
 	}
-	return map[string]any{"nodes": nodes, "pageInfo": map[string]any{"hasNextPage": false}}
+	return issuesPage{Nodes: nodes, PageInfo: issuePageInfo{HasNextPage: false}}
 }
 
 func resolve(p string) string {
@@ -144,7 +184,7 @@ func toolBash(a []json.RawMessage) (any, error) {
 	cmd.WaitDelay = time.Second
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
-		return map[string]any{"output": string(out) + "\n[timed out after 60s]", "exit_code": -1}, nil
+		return bashOutput{ExitCode: -1, Output: string(out) + "\n[timed out after 60s]"}, nil
 	}
 	code := 0
 	if err != nil {
@@ -154,7 +194,7 @@ func toolBash(a []json.RawMessage) (any, error) {
 			code = ee.ExitCode()
 		}
 	}
-	return map[string]any{"output": string(out), "exit_code": code}, nil
+	return bashOutput{ExitCode: code, Output: string(out)}, nil
 }
 
 func toolMCP(a []json.RawMessage) (any, error) {
