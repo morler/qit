@@ -45,13 +45,14 @@ type oaToolCall struct {
 	} `json:"function"`
 }
 
-// The request body is built from these types rather than ad hoc maps. JSON
-// object keys come out sorted, so each struct lists its fields in key order:
-// that keeps the output byte-identical to the maps this replaced.
+// The request body is built from these types rather than ad hoc maps. Struct
+// fields encode in declaration order, so each type lists its fields in the
+// key order JSON encoding gave the maps this replaced; the output stays
+// byte-identical.
 type oaTextPart struct {
-	CacheControl map[string]any `json:"cache_control,omitempty"`
-	Text         string         `json:"text"`
-	Type         string         `json:"type"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+	Text         string        `json:"text"`
+	Type         string        `json:"type"`
 }
 
 type oaImage struct {
@@ -59,9 +60,9 @@ type oaImage struct {
 }
 
 type oaImagePart struct {
-	CacheControl map[string]any `json:"cache_control,omitempty"`
-	ImageURL     oaImage        `json:"image_url"`
-	Type         string         `json:"type"`
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+	ImageURL     oaImage       `json:"image_url"`
+	Type         string        `json:"type"`
 }
 
 type oaMessage struct {
@@ -126,7 +127,8 @@ func (o *OpenAI) buildMessages(req Request) []oaMessage {
 		for _, sp := range req.SystemParts() {
 			part := textPart(sp.Text)
 			if o.CacheControl && sp.Cache {
-				part.CacheControl = cacheMark(req.CacheTTL)
+				mark := cacheMark(req.CacheTTL)
+				part.CacheControl = &mark
 			}
 			parts = append(parts, part)
 		}
@@ -175,10 +177,10 @@ func (o *OpenAI) buildMessages(req Request) []oaMessage {
 			mark := cacheMark(req.CacheTTL)
 			switch p := parts[len(parts)-1].(type) {
 			case oaTextPart:
-				p.CacheControl = mark
+				p.CacheControl = &mark
 				parts[len(parts)-1] = p
 			case oaImagePart:
-				p.CacheControl = mark
+				p.CacheControl = &mark
 				parts[len(parts)-1] = p
 			}
 		}

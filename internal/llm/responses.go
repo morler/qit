@@ -30,40 +30,95 @@ func (r *Responses) Stream(ctx context.Context, req Request, onDelta func(Delta)
 	return runStream(resp.Body, &responsesStream{model: req.Model, onDelta: onDelta})
 }
 
-func buildResponsesBody(req Request) map[string]any {
-	reasoning := map[string]any{"summary": "auto"}
+// The request body is built from these types rather than ad hoc maps. Struct
+// fields encode in declaration order, so each type lists its fields in the
+// key order JSON encoding gave the maps this replaced; the output stays
+// byte-identical.
+type rsInputText struct {
+	Text string `json:"text"`
+	Type string `json:"type"`
+}
+
+type rsInputImage struct {
+	ImageURL string `json:"image_url"`
+	Type     string `json:"type"`
+}
+
+type rsInputMessage struct {
+	Content []any  `json:"content"`
+	Role    string `json:"role"`
+}
+
+type rsOutputMessage struct {
+	Content []rsInputText `json:"content"`
+	Role    string        `json:"role"`
+	Type    string        `json:"type"`
+}
+
+type rsFunctionCall struct {
+	Arguments string `json:"arguments"`
+	CallID    string `json:"call_id"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+}
+
+type rsFunctionCallOutput struct {
+	CallID string `json:"call_id"`
+	Output any    `json:"output"`
+	Type   string `json:"type"`
+}
+
+type rsReasoningConfig struct {
+	Effort  string `json:"effort,omitempty"`
+	Summary string `json:"summary"`
+}
+
+type rsTool struct {
+	Description string          `json:"description"`
+	Name        string          `json:"name"`
+	Parameters  json.RawMessage `json:"parameters"`
+	Strict      bool            `json:"strict"`
+	Type        string          `json:"type"`
+}
+
+type rsBody struct {
+	Include         []string          `json:"include"`
+	Input           []any             `json:"input"`
+	Instructions    string            `json:"instructions,omitempty"`
+	MaxOutputTokens *int              `json:"max_output_tokens,omitempty"`
+	Model           string            `json:"model"`
+	PromptCacheKey  string            `json:"prompt_cache_key,omitempty"`
+	Reasoning       rsReasoningConfig `json:"reasoning"`
+	Store           bool              `json:"store"`
+	Stream          bool              `json:"stream"`
+	Tools           []rsTool          `json:"tools,omitempty"`
+}
+
+func buildResponsesBody(req Request) rsBody {
+	reasoning := rsReasoningConfig{Summary: "auto"}
 	if req.ReasoningEffort != "" {
-		reasoning["effort"] = req.ReasoningEffort
+		reasoning.Effort = req.ReasoningEffort
 	}
-	body := map[string]any{
-		"model":     req.Model,
-		"stream":    true,
-		"store":     false,
-		"include":   []string{"reasoning.encrypted_content"},
-		"reasoning": reasoning,
-		"input":     responsesInput(req),
-	}
-	if req.System != "" {
-		body["instructions"] = req.System
+	body := rsBody{
+		Include:        []string{"reasoning.encrypted_content"},
+		Input:          responsesInput(req),
+		Model:          req.Model,
+		Reasoning:      reasoning,
+		Store:          false,
+		Stream:         true,
+		Instructions:   req.System,
+		PromptCacheKey: req.SessionID,
 	}
 	if req.MaxTokens > 0 {
-		body["max_output_tokens"] = req.MaxTokens
+		body.MaxOutputTokens = &req.MaxTokens
 	}
-	if req.SessionID != "" {
-		body["prompt_cache_key"] = req.SessionID
-	}
-	if len(req.Tools) > 0 {
-		var tools []any
-		for _, t := range req.Tools {
-			tools = append(tools, map[string]any{
-				"type":        "function",
-				"name":        t.Name,
-				"description": t.Description,
-				"parameters":  t.Schema,
-				"strict":      false,
-			})
-		}
-		body["tools"] = tools
+	for _, t := range req.Tools {
+		body.Tools = append(body.Tools, rsTool{
+			Description: t.Description,
+			Name:        t.Name,
+			Parameters:  t.Schema,
+			Type:        "function",
+		})
 	}
 	return body
 }
@@ -81,36 +136,36 @@ func responsesInput(req Request) []any {
 			case BlockToolResult:
 				out = append(out, toolOutputItem(b))
 			case BlockText:
-				parts = append(parts, map[string]any{"type": "input_text", "text": b.Text})
+				parts = append(parts, rsInputText{Text: b.Text, Type: "input_text"})
 			case BlockImage:
 				parts = append(parts, inputImage(b))
 			}
 		}
 		if len(parts) > 0 {
-			out = append(out, map[string]any{"role": "user", "content": parts})
+			out = append(out, rsInputMessage{Content: parts, Role: "user"})
 		}
 	}
 	return out
 }
 
-func inputImage(b Block) map[string]any {
-	return map[string]any{"type": "input_image", "image_url": "data:" + b.MediaType + ";base64," + b.Data}
+func inputImage(b Block) rsInputImage {
+	return rsInputImage{ImageURL: "data:" + b.MediaType + ";base64," + b.Data, Type: "input_image"}
 }
 
-func toolOutputItem(b Block) map[string]any {
+func toolOutputItem(b Block) rsFunctionCallOutput {
 	text := b.Text
 	if text == "" {
 		text = "(no output)"
 	}
-	item := map[string]any{"type": "function_call_output", "call_id": b.ToolUseID, "output": text}
+	var output any = text
 	if len(b.Images) > 0 {
-		parts := []any{map[string]any{"type": "input_text", "text": text}}
+		parts := []any{rsInputText{Text: text, Type: "input_text"}}
 		for _, img := range b.Images {
 			parts = append(parts, inputImage(img))
 		}
-		item["output"] = parts
+		output = parts
 	}
-	return item
+	return rsFunctionCallOutput{CallID: b.ToolUseID, Output: output, Type: "function_call_output"}
 }
 
 func assistantItems(m Message, model string) []any {
@@ -123,10 +178,10 @@ func assistantItems(m Message, model string) []any {
 			}
 		case BlockText:
 			if b.Text != "" {
-				out = append(out, map[string]any{
-					"type":    "message",
-					"role":    "assistant",
-					"content": []any{map[string]any{"type": "output_text", "text": b.Text}},
+				out = append(out, rsOutputMessage{
+					Content: []rsInputText{{Text: b.Text, Type: "output_text"}},
+					Role:    "assistant",
+					Type:    "message",
 				})
 			}
 		case BlockToolUse:
@@ -134,7 +189,7 @@ func assistantItems(m Message, model string) []any {
 			if args == "" {
 				args = "{}"
 			}
-			out = append(out, map[string]any{"type": "function_call", "call_id": b.ID, "name": b.Name, "arguments": args})
+			out = append(out, rsFunctionCall{Arguments: args, CallID: b.ID, Name: b.Name, Type: "function_call"})
 		}
 	}
 	return out

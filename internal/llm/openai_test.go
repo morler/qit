@@ -255,8 +255,8 @@ func TestSystemSplitIntoCachedParts(t *testing.T) {
 		t.Errorf("openai system parts %v", sys)
 	}
 	body := NewAnthropic("", "k").buildBody(req)
-	if s := body["system"].([]any); len(s) != 2 || s[1].(map[string]any)["text"] != "\n\n<env>dir</env>" {
-		t.Errorf("anthropic system %v", s)
+	if s := body.System; len(s) != 2 || s[1].Text != "\n\n<env>dir</env>" {
+		t.Errorf("anthropic system %+v", s)
 	}
 	for _, n := range []int{0, -1, len(req.System)} {
 		if p := (Request{System: "abc", StaticSystem: n}).SystemParts(); len(p) != 1 {
@@ -273,9 +273,9 @@ func TestSystemSessionTailIsNotCacheMarked(t *testing.T) {
 		t.Fatalf("parts %+v", parts)
 	}
 	body := NewAnthropic("", "k").buildBody(req)
-	s := body["system"].([]any)
-	if len(s) != 3 || s[2].(map[string]any)["cache_control"] != nil || s[1].(map[string]any)["cache_control"] == nil {
-		t.Errorf("anthropic system %v", s)
+	s := body.System
+	if len(s) != 3 || s[2].CacheControl != nil || s[1].CacheControl == nil {
+		t.Errorf("anthropic system %+v", s)
 	}
 	m := bodyJSON(t, NewOpenAI("https://openrouter.ai/api/v1", "k", nil), req)
 	o := m["messages"].([]any)[0].(map[string]any)["content"].([]any)

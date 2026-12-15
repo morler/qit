@@ -28,25 +28,102 @@ func toolID(id string) string {
 	return badToolID.ReplaceAllString(id, "_")
 }
 
-func cacheMark(ttl string) map[string]any {
-	m := map[string]any{"type": "ephemeral"}
+type cacheControl struct {
+	TTL  string `json:"ttl,omitempty"`
+	Type string `json:"type"`
+}
+
+func cacheMark(ttl string) cacheControl {
+	m := cacheControl{Type: "ephemeral"}
 	if ttl == "1h" {
-		m["ttl"] = "1h"
+		m.TTL = "1h"
 	}
 	return m
 }
 
-func anthropicImage(b Block) map[string]any {
-	return map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": b.MediaType, "data": b.Data}}
+// The request body is built from these types rather than ad hoc maps. Struct
+// fields encode in declaration order, so each type lists its fields in the
+// key order JSON encoding gave the maps this replaced; the output stays
+// byte-identical.
+type anthText struct {
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+	Text         string        `json:"text"`
+	Type         string        `json:"type"`
 }
 
-func (a *Anthropic) content(m Message, model string) []map[string]any {
-	var out []map[string]any
+type anthImageSource struct {
+	Data      string `json:"data"`
+	MediaType string `json:"media_type"`
+	Type      string `json:"type"`
+}
+
+type anthImage struct {
+	CacheControl *cacheControl   `json:"cache_control,omitempty"`
+	Source       anthImageSource `json:"source"`
+	Type         string          `json:"type"`
+}
+
+type anthToolUse struct {
+	CacheControl *cacheControl   `json:"cache_control,omitempty"`
+	ID           string          `json:"id"`
+	Input        json.RawMessage `json:"input"`
+	Name         string          `json:"name"`
+	Type         string          `json:"type"`
+}
+
+type anthToolResult struct {
+	CacheControl *cacheControl `json:"cache_control,omitempty"`
+	Content      []any         `json:"content"`
+	IsError      bool          `json:"is_error,omitempty"`
+	ToolUseID    string        `json:"tool_use_id"`
+	Type         string        `json:"type"`
+}
+
+type anthMessage struct {
+	Content []any  `json:"content"`
+	Role    string `json:"role"`
+}
+
+type anthTool struct {
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"input_schema"`
+	Name        string          `json:"name"`
+}
+
+type anthThinking struct {
+	Display string `json:"display,omitempty"`
+	Type    string `json:"type"`
+}
+
+type anthOutputConfig struct {
+	Effort string `json:"effort"`
+}
+
+type anthBody struct {
+	MaxTokens    int               `json:"max_tokens"`
+	Messages     []anthMessage     `json:"messages"`
+	Model        string            `json:"model"`
+	OutputConfig *anthOutputConfig `json:"output_config,omitempty"`
+	Stream       bool              `json:"stream"`
+	System       []anthText        `json:"system,omitempty"`
+	Thinking     *anthThinking     `json:"thinking,omitempty"`
+	Tools        []anthTool        `json:"tools,omitempty"`
+}
+
+func anthropicImage(b Block) anthImage {
+	return anthImage{
+		Source: anthImageSource{Data: b.Data, MediaType: b.MediaType, Type: "base64"},
+		Type:   "image",
+	}
+}
+
+func (a *Anthropic) content(m Message, model string) []any {
+	var out []any
 	for _, b := range m.Blocks {
 		switch b.Type {
 		case BlockText:
 			if b.Text != "" {
-				out = append(out, map[string]any{"type": "text", "text": b.Text})
+				out = append(out, anthText{Text: b.Text, Type: "text"})
 			}
 		case BlockImage:
 			out = append(out, anthropicImage(b))
@@ -63,21 +140,17 @@ func (a *Anthropic) content(m Message, model string) []map[string]any {
 			if len(input) == 0 || InvalidArgs(input) {
 				input = json.RawMessage("{}")
 			}
-			out = append(out, map[string]any{"type": "tool_use", "id": toolID(b.ID), "name": b.Name, "input": input})
+			out = append(out, anthToolUse{ID: toolID(b.ID), Input: input, Name: b.Name, Type: "tool_use"})
 		case BlockToolResult:
 			text := b.Text
 			if text == "" {
 				text = "(no output)"
 			}
-			parts := []any{map[string]any{"type": "text", "text": text}}
+			parts := []any{anthText{Text: text, Type: "text"}}
 			for _, img := range b.Images {
 				parts = append(parts, anthropicImage(img))
 			}
-			r := map[string]any{"type": "tool_result", "tool_use_id": toolID(b.ToolUseID), "content": parts}
-			if b.IsError {
-				r["is_error"] = true
-			}
-			out = append(out, r)
+			out = append(out, anthToolResult{Content: parts, IsError: b.IsError, ToolUseID: toolID(b.ToolUseID), Type: "tool_result"})
 		}
 	}
 	return out
@@ -125,53 +198,67 @@ func supportsAdaptive(model string) bool {
 	return !ok || m.Family == "fable" || m.Family == "mythos" || m.AtLeast46()
 }
 
-func (a *Anthropic) buildBody(req Request) map[string]any {
-	var msgs []map[string]any
+func (a *Anthropic) buildBody(req Request) anthBody {
+	var msgs []anthMessage
 	for _, m := range MergeConsecutive(req.Messages) {
 		c := a.content(m, req.Model)
 		if len(c) == 0 {
 			continue
 		}
-		msgs = append(msgs, map[string]any{"role": m.Role, "content": c})
+		msgs = append(msgs, anthMessage{Content: c, Role: string(m.Role)})
 	}
 	if n := len(msgs); n > 0 {
-		parts := msgs[n-1]["content"].([]map[string]any)
-		parts[len(parts)-1]["cache_control"] = cacheMark(req.CacheTTL)
+		setCacheControl(msgs[n-1].Content, cacheMark(req.CacheTTL))
 	}
-	body := map[string]any{
-		"model":      req.Model,
-		"max_tokens": req.MaxTokens,
-		"stream":     true,
-		"messages":   msgs,
+	body := anthBody{
+		MaxTokens: req.MaxTokens,
+		Messages:  msgs,
+		Model:     req.Model,
+		Stream:    true,
 	}
 	if req.System != "" {
-		var system []any
 		for _, part := range req.SystemParts() {
-			block := map[string]any{"type": "text", "text": part.Text}
+			block := anthText{Text: part.Text, Type: "text"}
 			if part.Cache {
-				block["cache_control"] = cacheMark(req.CacheTTL)
+				mark := cacheMark(req.CacheTTL)
+				block.CacheControl = &mark
 			}
-			system = append(system, block)
+			body.System = append(body.System, block)
 		}
-		body["system"] = system
 	}
-	if len(req.Tools) > 0 {
-		var tools []any
-		for _, t := range req.Tools {
-			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "input_schema": t.Schema})
-		}
-		body["tools"] = tools
+	for _, t := range req.Tools {
+		body.Tools = append(body.Tools, anthTool{Description: t.Description, InputSchema: t.Schema, Name: t.Name})
 	}
 	switch {
 	case req.ReasoningEffort == "none":
-		body["thinking"] = map[string]any{"type": "disabled"}
+		body.Thinking = &anthThinking{Type: "disabled"}
 	case supportsAdaptive(req.Model):
-		body["thinking"] = map[string]any{"type": "adaptive", "display": "summarized"}
+		body.Thinking = &anthThinking{Display: "summarized", Type: "adaptive"}
 		if e := anthropicEffort(req.ReasoningEffort); e != "" {
-			body["output_config"] = map[string]any{"effort": e}
+			body.OutputConfig = &anthOutputConfig{Effort: e}
 		}
 	}
 	return body
+}
+
+func setCacheControl(parts []any, mark cacheControl) {
+	last := len(parts) - 1
+	switch p := parts[last].(type) {
+	case anthText:
+		p.CacheControl = &mark
+		parts[last] = p
+	case anthImage:
+		p.CacheControl = &mark
+		parts[last] = p
+	case anthToolUse:
+		p.CacheControl = &mark
+		parts[last] = p
+	case anthToolResult:
+		p.CacheControl = &mark
+		parts[last] = p
+	case map[string]any:
+		p["cache_control"] = &mark
+	}
 }
 
 func anthropicEffort(e string) string {

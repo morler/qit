@@ -76,7 +76,7 @@ func TestAnthropicReplaysThinkingOnlyForSameModel(t *testing.T) {
 	think := Block{Type: BlockReasoning, Raw: json.RawMessage(`{"type":"thinking","thinking":"x","signature":"s"}`), Model: "claude-opus-5-5"}
 	foreign := Block{Type: BlockReasoning, Raw: json.RawMessage(`{"type":"reasoning.encrypted","data":"y"}`), Model: "claude-opus-5-5"}
 	m := Message{Role: RoleAssistant, Blocks: []Block{think, foreign, {Type: BlockText, Text: "a"}}}
-	if c := a.content(m, "claude-opus-5-5"); len(c) != 2 || c[0]["type"] != "thinking" {
+	if c := a.content(m, "claude-opus-5-5"); len(c) != 2 || c[0].(map[string]any)["type"] != "thinking" {
 		t.Errorf("same model: %v", c)
 	}
 	if c := a.content(m, "claude-sonnet-5-5"); len(c) != 1 {
@@ -139,7 +139,7 @@ func TestSupportsAdaptive(t *testing.T) {
 
 func TestEffortNoneDisablesThinking(t *testing.T) {
 	body := NewAnthropic("", "k").buildBody(Request{Model: "claude-haiku-5-5", ReasoningEffort: "none", Messages: []Message{UserText("hi")}})
-	if body["thinking"].(map[string]any)["type"] != "disabled" || body["output_config"] != nil {
-		t.Errorf("thinking %v output_config %v", body["thinking"], body["output_config"])
+	if body.Thinking.Type != "disabled" || body.OutputConfig != nil {
+		t.Errorf("thinking %+v output_config %+v", body.Thinking, body.OutputConfig)
 	}
 }
