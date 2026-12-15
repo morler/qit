@@ -1,13 +1,14 @@
 ---
 id: 69
 title: 拆分 modernc 引擎扫描器的 globalize 函数
-status: open
+status: closed
 priority: medium
 labels:
     - refactor
     - quality
 created: "2026-12-15"
 updated: "2026-12-15"
+closed: "2026-12-15"
 ---
 
 Supercov 质量快照 q_145e38819a490d49 的源码复核发现：internal/jsvm/bench/eng/modernc/scan.go 的 globalize 负责 JS 词法扫描、模板字符串嵌套、正则与除法消歧以及 const/let/class 改写，多个可分离分支挤在一个 170 行函数里（long_method 0.94，另有 deep_nesting 0.61、complex_conditional 0.60）。该文件是 benchmark 工具，不影响 qit 运行时。
