@@ -18,6 +18,8 @@ const (
 
 const maxStack = 1 << 21
 
+const minChargeRun = 32
+
 type frame struct {
 	kind int32
 	pc   int32
@@ -472,7 +474,7 @@ func (m *machine) backref(in *inst, pos int) (int, bool) {
 	default:
 		p, cost, ok = m.backrefFoldBack(a, b, pos)
 	}
-	if cost > 32 && m.chargeRun(cost) {
+	if cost > minChargeRun && m.chargeRun(cost) {
 		return 0, false
 	}
 	return p, ok
@@ -629,7 +631,7 @@ func (m *machine) repeat(pc int, in *inst, pos int) (int, bool) {
 			cnt++
 		}
 	}
-	if cnt < in.min || cnt > 32 && m.chargeRun(cnt) {
+	if cnt < in.min || cnt > minChargeRun && m.chargeRun(cnt) {
 		return 0, false
 	}
 	if cnt > in.min && !in.poss {
@@ -719,7 +721,7 @@ func (m *machine) repeatBack(pc int, in *inst, pos int) (int, bool) {
 		pos -= w
 		cnt++
 	}
-	if cnt < in.min || cnt > 32 && m.chargeRun(cnt) {
+	if cnt < in.min || cnt > minChargeRun && m.chargeRun(cnt) {
 		return 0, false
 	}
 	if cnt > in.min {
