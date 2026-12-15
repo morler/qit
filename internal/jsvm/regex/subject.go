@@ -16,15 +16,14 @@ const (
 const subjCacheMin = 256
 
 type subject struct {
-	key     string
-	s       string
-	ascii   bool
-	astral  bool
-	lt      atomic.Int32
-	mu      sync.Mutex
-	cesu    string
-	hasCesu bool
-	tracks  [2]track
+	key    string
+	s      string
+	ascii  bool
+	astral bool
+	lt     atomic.Int32
+	mu     sync.Mutex
+	cesu   string
+	tracks [2]track
 }
 
 type track struct {
@@ -48,7 +47,7 @@ func (sj *subject) reset(s string) {
 	sj.ascii = IsASCII(s)
 	sj.astral = !sj.ascii && hasAstral(s)
 	sj.lt.Store(0)
-	sj.cesu, sj.hasCesu = "", false
+	sj.cesu = ""
 	sj.tracks = [2]track{}
 }
 
@@ -157,9 +156,8 @@ func (sj *subject) cursor(unicodeMode bool) cursor {
 	if !c {
 		return cursor{sj: sj, w: sj.s}
 	}
-	if !sj.hasCesu {
+	if sj.cesu == "" {
 		sj.cesu = toCESU(sj.s)
-		sj.hasCesu = true
 	}
 	return cursor{sj: sj, w: sj.cesu, cesu: true}
 }
