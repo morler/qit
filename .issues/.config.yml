@@ -1,0 +1,8 @@
+default_priority: medium
+track_change: true
+labels:
+    - bug
+    - feature
+    - auth
+    - security
+    - docs

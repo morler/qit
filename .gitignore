@@ -6,6 +6,7 @@
 !.golangci.yml
 !.goreleaser.yml
 !.issues/
+!.issues/.*
 docs/
 dist/
 CLAUDE.local.md
