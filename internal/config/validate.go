@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -29,7 +30,7 @@ func (c Config) validate() error {
 		atLeast("subagent_stall_after", c.SubagentStallAfter, 1),
 		within("subagent_hard_limit", c.SubagentHardLimit, 0, subagentHardLimitMax),
 	}
-	checks = append(checks, c.checkWritable(), checkProviderHeaders(c.Headers))
+	checks = append(checks, c.checkWritable(), checkProviderHeaders(c.Headers), c.checkJev())
 	for _, name := range sortedKeys(c.MCP) {
 		checks = append(checks, c.MCP[name].validate("mcp."+name))
 	}
@@ -46,6 +47,17 @@ func (c Config) checkWritable() error {
 		if !strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "~/") {
 			return fmt.Errorf("key \"project_writable.%d\": %q must be an absolute path or start with ~/", i, p)
 		}
+	}
+	return nil
+}
+
+func (c Config) checkJev() error {
+	if c.Jev == nil || c.Jev.Endpoint == "" {
+		return nil
+	}
+	u, err := url.Parse(c.Jev.Endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("key \"jev.endpoint\": %q must be an http or https URL with a host", c.Jev.Endpoint)
 	}
 	return nil
 }

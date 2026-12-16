@@ -322,6 +322,83 @@ func TestEnvKeyFollowsHost(t *testing.T) {
 	}
 }
 
+func TestJevConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("QI_CONFIG_DIR", dir)
+	t.Setenv(JevKeyEnv, "")
+	path := writeConfig(t, dir, "config.json", `{"model": "m"}`)
+	c, err := Load(path, "")
+	if err != nil || c.Jev != nil || c.JevOn() {
+		t.Fatalf("plain config: %+v %v", c.Jev, err)
+	}
+	if j := c.JevSettings(); j.Endpoint != DefaultJevEndpoint || j.Model != DefaultJevModel {
+		t.Errorf("default settings: %+v", j)
+	}
+	t.Setenv(JevKeyEnv, "env-key")
+	c, err = Load(path, "")
+	if err != nil || !c.JevOn() {
+		t.Errorf("env key should turn jev on: %v", err)
+	}
+	if key, err := c.JevSettings().ResolveAPIKey(); err != nil || key != "env-key" {
+		t.Errorf("env key: %q %v", key, err)
+	}
+	path = writeConfig(t, dir, "config.json", `{
+  "jev": {"endpoint": "http://127.0.0.1:8011/v1/systemone", "model": "dgemma", "api_key": "literal"},
+  "profiles": {
+    "custom": {"jev": {"model": "jev-preview", "api_key_shell": "echo shell-key"}},
+    "off": {"jev": null}
+  }
+}`)
+	c, err = Load(path, "")
+	if err != nil || c.Jev == nil || !c.JevOn() || c.Jev.Endpoint != "http://127.0.0.1:8011/v1/systemone" {
+		t.Fatalf("jev config: %+v %v", c, err)
+	}
+	if j := c.JevSettings(); j.Endpoint != "http://127.0.0.1:8011/v1/systemone" || j.Model != "dgemma" {
+		t.Errorf("settings: %+v", j)
+	}
+	if key, err := c.JevSettings().ResolveAPIKey(); err != nil || key != "literal" {
+		t.Errorf("literal key wins over env: %q %v", key, err)
+	}
+	custom, err := Load(path, "custom")
+	if err != nil || custom.Jev == nil || custom.Jev.Model != "jev-preview" || custom.Jev.Endpoint != "" || custom.Jev.APIKey != "" {
+		t.Errorf("profile jev replaces whole object: %+v %v", custom.Jev, err)
+	}
+	if j := custom.JevSettings(); j.Endpoint != DefaultJevEndpoint || j.Model != "jev-preview" {
+		t.Errorf("custom settings: %+v", j)
+	}
+	if key, err := custom.JevSettings().ResolveAPIKey(); err != nil || key != "shell-key" {
+		t.Errorf("shell key: %q %v", key, err)
+	}
+	t.Setenv(JevKeyEnv, "")
+	off, err := Load(path, "off")
+	if err != nil || off.Jev != nil || off.JevOn() {
+		t.Errorf("off profile: %+v %v", off.Jev, err)
+	}
+}
+
+func TestJevResolveAPIKey(t *testing.T) {
+	t.Setenv(JevKeyEnv, "")
+	if key, err := (JevConfig{}).ResolveAPIKey(); err != nil || key != "" {
+		t.Errorf("no key: %q %v", key, err)
+	}
+	t.Setenv(JevKeyEnv, "env-key")
+	if key, err := (JevConfig{}).ResolveAPIKey(); err != nil || key != "env-key" {
+		t.Errorf("env key: %q %v", key, err)
+	}
+	if key, err := (JevConfig{APIKey: "literal"}).ResolveAPIKey(); err != nil || key != "literal" {
+		t.Errorf("literal key: %q %v", key, err)
+	}
+	if key, err := (JevConfig{APIKey: "literal", APIKeyShell: "exit 3"}).ResolveAPIKey(); err != nil || key != "literal" {
+		t.Errorf("literal key should win over shell: %q %v", key, err)
+	}
+	if key, err := (JevConfig{APIKeyShell: "echo shell >&2; echo shell-key"}).ResolveAPIKey(); err != nil || key != "shell-key" {
+		t.Errorf("shell key: %q %v", key, err)
+	}
+	if _, err := (JevConfig{APIKeyShell: "echo boom >&2; exit 3"}).ResolveAPIKey(); err == nil || !strings.Contains(err.Error(), "api_key_shell failed") || !strings.Contains(err.Error(), "boom") {
+		t.Errorf("shell error: %v", err)
+	}
+}
+
 func TestAPIKeyShellErrorsShowStderr(t *testing.T) {
 	cases := map[string]string{
 		"echo nope >&2 | head -n 1": "empty key: nope",

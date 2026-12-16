@@ -7,6 +7,17 @@ import (
 	"github.com/paul-nameless/qit/internal/config"
 )
 
+func TestJevRunDescription(t *testing.T) {
+	t.Parallel()
+	jk := newCellKit(t, Jev())
+	if desc := jk.run.Def.Description; !strings.Contains(desc, "jobs, tick, jev and sleep") || !strings.Contains(desc, "jev(state, questions,") {
+		t.Errorf("jev description:\n%s", desc)
+	}
+	if desc := newCellKit(t).run.Def.Description; strings.Contains(desc, "jev(") {
+		t.Errorf("the default run description should not mention jev:\n%s", desc)
+	}
+}
+
 func TestRunDescriptionReservedNames(t *testing.T) {
 	t.Parallel()
 	k := newCellKit(t)

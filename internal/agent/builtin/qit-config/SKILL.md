@@ -1,6 +1,6 @@
 ---
 name: qit-config
-description: Read and change qit's own settings. Use when the user asks about qit's config: profiles, providers, models, effort, compaction, MCP servers, hooks, skills or the picker.
+description: Read and change qit's own settings. Use when the user asks about qit's config: profiles, providers, models, effort, compaction, MCP, Jev, hooks, skills or the picker.
 ---
 
 # qit config
@@ -53,6 +53,7 @@ When a change takes effect in a running session:
 - Most keys, including `system_prompt_file`, `skill_dirs`, `instruction_files` and `builtin_skills`: after `/profile <name>`, which re-reads the file and rebuilds the system prompt.
 - Edits inside the system prompt file, skills, commands or instruction files: `/reload`.
 - `mcp`, `hook_files`: only after restarting qit.
+- `jev`: enabling or disabling `jev()` needs a restart (it is registered at startup when `jev` is set or `TYPESAFE_API_KEY` is in the environment); `/profile` updates endpoint, model and key of an already-enabled `jev()`.
 - `mode` (`yolo`, `project`, `read-only`; globally or per profile) and `read_only`: at start, and on `/profile` to a profile that sets one; shift+tab switches the mode in a running session.
 - `run_code`, `show_reasoning`, `terminal_images` and `subagent_policy`: the user can also switch them with `/config`, which saves the change to the file (into the active profile when the profile sets the key).
 
@@ -63,9 +64,16 @@ When a change takes effect in a running session:
 - After a restart, `/mcp` shows each server's status, enabled tools and hidden count. `/profile` doesn't change MCP servers, and subagents keep their parent's setup.
 - Filters are a guard rail, not a sandbox: `bash` can still run anything.
 
+## Jev
+
+- The optional top-level (or profile) `jev` object configures TypeSafe's System One (Jev) API for the `jev()` code-mode function: `endpoint` (full URL, default `https://api.typesafe.ai/v1/systemone`), `model` (default `jev-latest`), `api_key` or `api_key_shell`. The key can also come from `TYPESAFE_API_KEY`; the order is `api_key`, `api_key_shell`, then the environment.
+- A profile's `jev` replaces the top-level object as a whole; `"jev": null` resets it (and turns the function off unless `TYPESAFE_API_KEY` is set). An endpoint, if set, must be an http or https URL with a host.
+- qit registers `jev()` at startup when `jev` is set or `TYPESAFE_API_KEY` is in the environment; restart qit to enable or disable it. In read-only mode `jev()` is refused.
+- A custom endpoint such as a local DJev server works without a key: qit sends no Authorization header when no key is set. The default endpoint requires a key and reports an error before sending.
+
 ## Secrets
 
-- Treat `api_key` values and every value under `mcp.<name>.env` as secrets: never print, copy or move them, and never put one in a file that did not have it. Prefer `api_key_shell` (for example `"pass show openrouter-api-key | head -n 1"`) over `api_key`.
+- Treat `api_key` values (including `jev.api_key`) and every value under `mcp.<name>.env` as secrets: never print, copy or move them, and never put one in a file that did not have it. Prefer `api_key_shell` (for example `"pass show openrouter-api-key | head -n 1"`) over `api_key`.
 - Before reading a config file, check for secrets with `grep -cE '"api_key"|"env"' FILE`. If there are any, don't read the whole file: look at only the lines you need (for example `grep -n '"model"' FILE` or a read with offset and limit) and keep `api_key` lines and the contents of `env` objects out of your output and edit strings.
 
 ## Turning this skill off

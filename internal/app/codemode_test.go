@@ -3,9 +3,13 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paul-nameless/qit/internal/agent"
@@ -96,6 +100,66 @@ func TestCodeModeRunReadsAndEdits(t *testing.T) {
 	}
 	if uses != 1 || results != 1 {
 		t.Errorf("session has %d tool uses, %d results", uses, results)
+	}
+}
+
+func TestCodeModeJev(t *testing.T) {
+	const body = `{"model":"jev-test","answers":{"risky":{"type":"noul","noul":0.25}},"usage":{"input_tokens":9,"output_tokens":1}}`
+	var mu sync.Mutex
+	var gotMethod, gotPath, gotAuth string
+	var gotBody []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		gotMethod, gotPath, gotAuth = r.Method, r.URL.Path, r.Header.Get("Authorization")
+		gotBody = data
+		mu.Unlock()
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	p := scripted(runCall("c1", `const r = await jev("patch", {risky: {type: "noul", instructions: "Is it risky?"}}); return r.model + " " + r.answers.risky.noul`))
+	r, _ := testRepl(t, config.Config{Model: "m", Jev: &config.JevConfig{Endpoint: srv.URL + "/v1/systemone", Model: "jev-test", APIKey: "k"}}, p)
+	goTurn(r)
+	if desc := p.Request(0).Tools[0].Description; !strings.Contains(desc, "jev(state, questions,") {
+		t.Errorf("jev not registered:\n%s", desc)
+	}
+	res := lastResult(t, p.Request(1))
+	if res.IsError || res.Text != "jev-test 0.25" {
+		t.Errorf("result %+v", res)
+	}
+	if len(res.Calls) != 1 || res.Calls[0].Tool != "jev" || res.Calls[0].Label != "jev 1 question" || res.Calls[0].Summary != "jev-test · 1 answer" {
+		t.Errorf("inner calls %+v", res.Calls)
+	}
+	mu.Lock()
+	method, path, auth, reqBody := gotMethod, gotPath, gotAuth, gotBody
+	mu.Unlock()
+	if method != http.MethodPost || path != "/v1/systemone" || auth != "Bearer k" || !strings.Contains(string(reqBody), `"model":"jev-test"`) {
+		t.Errorf("request %s %s auth %q body %s", method, path, auth, reqBody)
+	}
+}
+
+func TestCodeModeJevFromEnv(t *testing.T) {
+	t.Setenv(config.JevKeyEnv, "env-key")
+	p := scripted(runCall("c1", `typeof jev`))
+	r, _ := testRepl(t, config.Config{Model: "m"}, p)
+	goTurn(r)
+	if desc := p.Request(0).Tools[0].Description; !strings.Contains(desc, "jev(state, questions,") {
+		t.Errorf("jev not registered from %s:\n%s", config.JevKeyEnv, desc)
+	}
+	if res := lastResult(t, p.Request(1)); res.IsError || res.Text != "function" {
+		t.Errorf("result %+v", res)
+	}
+}
+
+func TestCodeModeJevDisabledByDefault(t *testing.T) {
+	p := scripted(runCall("c1", `typeof jev`))
+	r, _ := testRepl(t, config.Config{Model: "m"}, p)
+	goTurn(r)
+	if desc := p.Request(0).Tools[0].Description; strings.Contains(desc, "jev(") {
+		t.Errorf("jev registered without config:\n%s", desc)
+	}
+	if res := lastResult(t, p.Request(1)); res.IsError || res.Text != "undefined" {
+		t.Errorf("result %+v", res)
 	}
 }
 

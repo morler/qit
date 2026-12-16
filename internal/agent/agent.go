@@ -89,7 +89,7 @@ func New(o Options) *Agent {
 	subagents := tools.NewSubagents()
 	subagents.SetStallAfter(time.Duration(o.Config.SubagentStallAfter) * time.Second)
 	subagents.SetHardLimit(time.Duration(o.Config.SubagentHardLimit) * time.Second)
-	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, BackgroundSubagent: o.BackgroundSubagent, Subagents: subagents, Jobs: tools.NewJobs()}
+	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, BackgroundSubagent: o.BackgroundSubagent, Subagents: subagents, Jobs: tools.NewJobs(), Jev: o.Config.JevSettings()}
 	a.env = env
 	if o.ReportActivity {
 		a.env.Activity = a.recordActivity
@@ -221,6 +221,7 @@ func (a *Agent) Reconfigure(cfg config.Config, p llm.Provider) {
 	a.update(func(l *live) {
 		l.cfg, l.provider = cfg, p
 		a.env.Allow, a.env.Writable, a.env.BashTimeout = cfg.ReadOnlyAllow, cfg.ProjectWritable, cfg.BashTimeout
+		a.env.Jev = cfg.JevSettings()
 		a.conv.windowWarned = false
 		a.conv.paused, a.conv.thrashAt, a.conv.compactBase = false, 0, 0
 	})

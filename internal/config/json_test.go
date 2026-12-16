@@ -145,25 +145,28 @@ func TestValidateMirrorsSchema(t *testing.T) {
 		`{"subagent_hard_limit": -1}`:    {`key "subagent_hard_limit"`, "must be between 0 and 86400, got -1"},
 		`{"subagent_hard_limit": 86401}`: {`key "subagent_hard_limit"`, "must be between 0 and 86400, got 86401"},
 		`{"default_profile": "p", "profiles": {"p": {"subagent_hard_limit": 86401}}}`: {`profile "p"`, `key "subagent_hard_limit"`, "must be between 0 and 86400"},
-		`{"reasoning_effort": "huge"}`:                                    {`key "reasoning_effort"`},
-		`{"subagent_efforts": ["low"]}`:                                   {`key "subagent_efforts" was removed`, "delete it"},
-		`{"profiles": {"p": {"subagent_efforts": ["low"]}}}`:              {`profile "p": key "subagent_efforts" was removed`},
-		`{"subagent_effortz": ["low"]}`:                                   {`unknown key "subagent_effortz"`},
-		`{"providers": {"x": {"api": "openai", "subagent_efforts": []}}}`: {`unknown key "providers.x.subagent_efforts"`},
-		`{"subagent_models": [{"name": "n", "model": "m"}]}`:              {`key "subagent_models" was removed (replaced by subagent_profiles)`, "into a profile with its model, provider and use_for", "list that profile's name in subagent_profiles"},
-		`{"profiles": {"p": {"subagent_models": []}}}`:                    {`profile "p": key "subagent_models" was removed`},
-		`{"mcp": {"gh": {"args": ["stdio"]}}}`:                            {`key "mcp.gh"`, "command is required"},
-		`{"mcp": {"gh": {"command": "gh", "tools": ["list_[a"]}}}`:        {`key "mcp.gh.tools.0"`, `invalid glob pattern "list_[a"`},
-		`{"mcp": {"gh": {"command": "gh", "exclude_tools": ["ok", ""]}}}`: {`key "mcp.gh.exclude_tools.1"`, "empty pattern"},
-		`{"mcp": {"gh": {"command": "gh", "tools": []}}}`:                 {`key "mcp.gh.tools"`, "omit the key to allow all tools"},
-		`{"profiles": {"p": {"api": "nope"}}, "default_profile": "p"}`:    {`profile "p"`, `key "api"`},
+		`{"reasoning_effort": "huge"}`:                                                  {`key "reasoning_effort"`},
+		`{"subagent_efforts": ["low"]}`:                                                 {`key "subagent_efforts" was removed`, "delete it"},
+		`{"profiles": {"p": {"subagent_efforts": ["low"]}}}`:                            {`profile "p": key "subagent_efforts" was removed`},
+		`{"subagent_effortz": ["low"]}`:                                                 {`unknown key "subagent_effortz"`},
+		`{"providers": {"x": {"api": "openai", "subagent_efforts": []}}}`:               {`unknown key "providers.x.subagent_efforts"`},
+		`{"subagent_models": [{"name": "n", "model": "m"}]}`:                            {`key "subagent_models" was removed (replaced by subagent_profiles)`, "into a profile with its model, provider and use_for", "list that profile's name in subagent_profiles"},
+		`{"profiles": {"p": {"subagent_models": []}}}`:                                  {`profile "p": key "subagent_models" was removed`},
+		`{"mcp": {"gh": {"args": ["stdio"]}}}`:                                          {`key "mcp.gh"`, "command is required"},
+		`{"mcp": {"gh": {"command": "gh", "tools": ["list_[a"]}}}`:                      {`key "mcp.gh.tools.0"`, `invalid glob pattern "list_[a"`},
+		`{"mcp": {"gh": {"command": "gh", "exclude_tools": ["ok", ""]}}}`:               {`key "mcp.gh.exclude_tools.1"`, "empty pattern"},
+		`{"mcp": {"gh": {"command": "gh", "tools": []}}}`:                               {`key "mcp.gh.tools"`, "omit the key to allow all tools"},
+		`{"jev": {"endpoint": "ftp://example.com/v1/systemone"}}`:                       {`key "jev.endpoint"`, "http or https"},
+		`{"jev": {"endpoint": "example.com/v1/systemone"}}`:                             {`key "jev.endpoint"`, "http or https"},
+		`{"profiles": {"p": {"jev": {"endpoint": "http://"}}}, "default_profile": "p"}`: {`profile "p"`, `key "jev.endpoint"`},
+		`{"profiles": {"p": {"api": "nope"}}, "default_profile": "p"}`:                  {`profile "p"`, `key "api"`},
 	}
 	for in, parts := range cases {
 		path := writeConfig(t, dir, "config.json", in)
 		_, err := Load(path, "")
 		wantErr(t, err, append(parts, path)...)
 	}
-	path := writeConfig(t, dir, "config.json", `{"api": "anthropic", "cache_ttl": "5m", "reasoning_effort": "max", "max_rounds": 0, "subagent_profiles": ["p"], "profiles": {"p": {"use_for": "x"}}, "mcp": {"gh": {"command": "gh", "tools": ["get_*", "list_issues"], "exclude_tools": ["*delete*"]}}}`)
+	path := writeConfig(t, dir, "config.json", `{"api": "anthropic", "cache_ttl": "5m", "reasoning_effort": "max", "max_rounds": 0, "subagent_profiles": ["p"], "profiles": {"p": {"use_for": "x"}}, "mcp": {"gh": {"command": "gh", "tools": ["get_*", "list_issues"], "exclude_tools": ["*delete*"]}}, "jev": {"endpoint": "http://127.0.0.1:8011/v1/systemone", "model": "dgemma"}}`)
 	if _, err := Load(path, ""); err != nil {
 		t.Error(err)
 	}
@@ -276,6 +279,7 @@ type schemaNode struct {
 	Defs                 map[string]json.RawMessage `json:"$defs"`
 	Items                *schemaNode                `json:"items"`
 	Enum                 []string                   `json:"enum"`
+	AnyOf                []map[string]string        `json:"anyOf"`
 }
 
 func jsonFields(t reflect.Type) []string {
@@ -329,7 +333,7 @@ func TestSchemaMatchesConfig(t *testing.T) {
 		t.Fatalf("schema.json: %v", err)
 	}
 	checkObject(t, "root", root, reflect.TypeFor[Config]())
-	defs := map[string]reflect.Type{"provider": reflect.TypeFor[Provider](), "mcp_server": reflect.TypeFor[MCPServer]()}
+	defs := map[string]reflect.Type{"provider": reflect.TypeFor[Provider](), "mcp_server": reflect.TypeFor[MCPServer](), "jev": reflect.TypeFor[JevConfig]()}
 	nodes := map[string]schemaNode{}
 	for name, typ := range defs {
 		var node schemaNode
@@ -348,6 +352,9 @@ func TestSchemaMatchesConfig(t *testing.T) {
 	}
 	if err := json.Unmarshal(root.Properties["mcp"].AdditionalProperties, &mcpValue); err != nil || !reflect.DeepEqual(mcpValue.AnyOf, []map[string]string{{"$ref": "#/$defs/mcp_server"}, {"type": "null"}}) {
 		t.Errorf("mcp values must be an mcp_server or null (to remove a global server in a profile): %+v %v", mcpValue, err)
+	}
+	if want := []map[string]string{{"$ref": "#/$defs/jev"}, {"type": "null"}}; !reflect.DeepEqual(root.Properties["jev"].AnyOf, want) {
+		t.Errorf("jev must be a jev object or null (to reset it in a profile): %+v", root.Properties["jev"].AnyOf)
 	}
 	enums := map[string][2][]string{
 		"api":              {root.Properties["api"].Enum, apis},

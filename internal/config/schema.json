@@ -173,6 +173,10 @@
       "type": ["object", "null"],
       "additionalProperties": { "anyOf": [{ "$ref": "#/$defs/mcp_server" }, { "type": "null" }] }
     },
+    "jev": {
+      "description": "TypeSafe System One (Jev) API settings for the jev() code-mode function. qit registers jev() when this object is set or TYPESAFE_API_KEY is in the environment; restart qit after changing whether it is enabled. A profile's jev replaces the top-level object as a whole; null resets it. /profile updates endpoint, model and key when jev() was enabled at startup.",
+      "anyOf": [{ "$ref": "#/$defs/jev" }, { "type": "null" }]
+    },
     "picker": {
       "description": "Picker for every menu. \"builtin\" is qit's own fuzzy picker (also `qit pick`). Otherwise a shell command that reads tab-separated items on stdin and prints the chosen line; {prompt} is replaced with the quoted prompt. Default: builtin.",
       "type": "string"
@@ -272,6 +276,28 @@
           "description": "Extra HTTP headers sent on every request to this provider. Values may contain the {session_id} placeholder, replaced with a stable per-run identifier: OpenCode Go answers 400 MissingSessionID without x-opencode-session. Authorization, Content-Type, Content-Length and Host are managed by qit and rejected.",
           "type": "object",
           "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+    "jev": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "description": "Full URL of the System One API, e.g. https://api.typesafe.ai/v1/systemone. Default: https://api.typesafe.ai/v1/systemone. A custom endpoint (for example a local DJev server) may run without a key: qit sends no Authorization header when no key is set.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Model id sent in each request, e.g. jev-latest, jev-preview or jev-1.14.0. Default: jev-latest. A call's model option overrides it.",
+          "type": "string"
+        },
+        "api_key": {
+          "description": "Literal API key. Prefer api_key_shell or TYPESAFE_API_KEY so the key stays out of the file.",
+          "type": "string"
+        },
+        "api_key_shell": {
+          "description": "Shell command whose first output line is the API key, e.g. \"pass show typesafe-api-key | head -n 1\".",
+          "type": "string"
         }
       }
     },

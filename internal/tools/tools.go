@@ -66,6 +66,8 @@ func exampleArgs(name string) string {
 		return `await jobs()`
 	case "workflow":
 		return `await workflow("create", {items: [{id: "step", text: "..."}]})`
+	case "jev":
+		return `await jev("state text", {risky: {type: "noul", instructions: "..."}})`
 	case "tool_search":
 		return `await tool_search("issue")`
 	case "mcp":
@@ -119,6 +121,7 @@ type Env struct {
 	Subagents          *Subagents
 	Activity           func(kind, text string)
 	Jobs               *Jobs
+	Jev                config.JevConfig
 	PreHook            Hook
 	PostHook           PostHook
 	evidence           atomic.Bool

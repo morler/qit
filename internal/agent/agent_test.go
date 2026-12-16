@@ -511,6 +511,23 @@ func TestReconfigureUpdatesBashAllowlistAndTimeout(t *testing.T) {
 	}
 }
 
+func TestReconfigureUpdatesJev(t *testing.T) {
+	t.Parallel()
+	p := &llmtest.Provider{}
+	a := newAgent(t, p)
+	cfg := a.Config()
+	cfg.Jev = &config.JevConfig{Endpoint: "http://127.0.0.1:8011/v1/systemone", Model: "dgemma"}
+	a.Reconfigure(cfg, p)
+	if got := a.env.Jev; got.Endpoint != "http://127.0.0.1:8011/v1/systemone" || got.Model != "dgemma" {
+		t.Errorf("jev settings after reconfigure: %+v", got)
+	}
+	cfg.Jev = nil
+	a.Reconfigure(cfg, p)
+	if got := a.env.Jev; got.Endpoint != config.DefaultJevEndpoint || got.Model != config.DefaultJevModel {
+		t.Errorf("default jev settings after reconfigure: %+v", got)
+	}
+}
+
 func TestAccessorsDuringTurn(t *testing.T) {
 	t.Parallel()
 	inTurn, release := make(chan struct{}), make(chan struct{})

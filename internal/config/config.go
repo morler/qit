@@ -32,6 +32,13 @@ type Provider struct {
 	Headers map[string]string `json:"headers"`
 }
 
+type JevConfig struct {
+	Endpoint    string `json:"endpoint"`
+	Model       string `json:"model"`
+	APIKey      string `json:"api_key"`
+	APIKeyShell string `json:"api_key_shell"`
+}
+
 type MCPServer struct {
 	Command      string            `json:"command"`
 	Args         []string          `json:"args"`
@@ -41,7 +48,12 @@ type MCPServer struct {
 	ExcludeTools []string          `json:"exclude_tools"`
 }
 
-const DefaultPicker = "builtin"
+const (
+	DefaultPicker      = "builtin"
+	DefaultJevEndpoint = "https://api.typesafe.ai/v1/systemone"
+	DefaultJevModel    = "jev-latest"
+	JevKeyEnv          = "TYPESAFE_API_KEY"
+)
 
 type Config struct {
 	Schema           string            `json:"$schema"`
@@ -80,6 +92,7 @@ type Config struct {
 	SkillDirs        []string                  `json:"skill_dirs"`
 	HookFiles        []string                  `json:"hook_files"`
 	MCP              map[string]MCPServer      `json:"mcp"`
+	Jev              *JevConfig                `json:"jev"`
 	Picker           string                    `json:"picker"`
 	NotifyCmd        string                    `json:"notify_cmd"`
 	FilePicker       string                    `json:"file_picker"`
@@ -491,28 +504,60 @@ func (c Config) ResolveAPIKey() (string, error) {
 		return c.APIKey, nil
 	}
 	if c.APIKeyShell != "" {
-		cmd := exec.Command("sh", "-c", c.APIKeyShell)
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		out, err := cmd.Output()
-		msg := strings.TrimSpace(stderr.String())
-		if msg != "" {
-			msg = ": " + msg
-		}
-		if err != nil {
-			return "", fmt.Errorf("api_key_shell failed: %w%s", err, msg)
-		}
-		key := strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
-		if key == "" {
-			return "", errors.New("api_key_shell returned an empty key" + msg)
-		}
-		return key, nil
+		return shellKey(c.APIKeyShell)
 	}
 	env := c.keyEnv()
 	if v := os.Getenv(env); v != "" {
 		return v, nil
 	}
 	return "", fmt.Errorf("no API key: set api_key_shell in %s or %s", ShortHome(DefaultPath()), env)
+}
+
+func shellKey(command string) (string, error) {
+	cmd := exec.Command("sh", "-c", command)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	msg := strings.TrimSpace(stderr.String())
+	if msg != "" {
+		msg = ": " + msg
+	}
+	if err != nil {
+		return "", fmt.Errorf("api_key_shell failed: %w%s", err, msg)
+	}
+	key := strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
+	if key == "" {
+		return "", errors.New("api_key_shell returned an empty key" + msg)
+	}
+	return key, nil
+}
+
+func (c Config) JevOn() bool {
+	return c.Jev != nil || os.Getenv(JevKeyEnv) != ""
+}
+
+func (c Config) JevSettings() JevConfig {
+	var j JevConfig
+	if c.Jev != nil {
+		j = *c.Jev
+	}
+	if j.Endpoint == "" {
+		j.Endpoint = DefaultJevEndpoint
+	}
+	if j.Model == "" {
+		j.Model = DefaultJevModel
+	}
+	return j
+}
+
+func (j JevConfig) ResolveAPIKey() (string, error) {
+	if j.APIKey != "" {
+		return j.APIKey, nil
+	}
+	if j.APIKeyShell != "" {
+		return shellKey(j.APIKeyShell)
+	}
+	return os.Getenv(JevKeyEnv), nil
 }
 
 // NoKeyOK reports whether the config can run without an API key: providers
