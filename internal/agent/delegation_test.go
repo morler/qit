@@ -109,6 +109,43 @@ func TestDelegationHintSkippedOnRepeatAndOptOut(t *testing.T) {
 	}
 }
 
+func lastUserHintCount(req llm.Request) int {
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		if req.Messages[i].Role != llm.RoleUser {
+			continue
+		}
+		n := 0
+		for _, b := range req.Messages[i].Blocks {
+			if strings.Contains(b.Text, delegationOpen) {
+				n++
+			}
+		}
+		return n
+	}
+	return 0
+}
+
+func TestDelegationHintReturnsNextTurn(t *testing.T) {
+	t.Parallel()
+	a, p := delegationAgent(t, "proactive")
+	a.SetSystem(SystemPrompt{Text: "base"})
+	toolCall := llmtest.Call("c1", "subagent", map[string]string{"prompt": "search"})
+	p.Reply = func(_ context.Context, n int, _ llm.Request) (llm.Message, error) {
+		if n == 0 {
+			return toolCall, nil
+		}
+		return llmtest.Text("done"), nil
+	}
+	for _, prompt := range []string{"explore the repo", "check another area"} {
+		if _, _, err := a.Turn(context.Background(), []llm.Block{{Type: llm.BlockText, Text: prompt}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := lastUserHintCount(p.Request(2)); got != 1 {
+		t.Errorf("second turn hint count = %d, want 1", got)
+	}
+}
+
 func TestDelegationHintRemovedAfterSubagentCall(t *testing.T) {
 	t.Parallel()
 	a, p := delegationAgent(t, "proactive")

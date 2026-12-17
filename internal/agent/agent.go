@@ -561,6 +561,7 @@ func (a *Agent) Turn(ctx context.Context, blocks []llm.Block) (string, TurnStats
 	var stats TurnStats
 	t := &turnState{}
 	t.compactAtStart(ctx, a)
+	a.conv.delegated = false
 	blocks, undo := a.addTurnNotes(blocks)
 	a.appendMsg(llm.Message{Role: llm.RoleUser, Blocks: blocks}, nil)
 	maxRounds := a.Config().MaxRounds
