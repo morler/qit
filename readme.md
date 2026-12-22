@@ -206,6 +206,8 @@ cat notes.md | qit -no-tools -q "summarize"   # no tools: the model answers from
 
 Keys: shift+tab cycles yolo, read-only and project, ctrl+g opens `$EDITOR`, ctrl+r searches past prompts, `@` picks files, alt+c copies the session id (on macOS the terminal must send Option as Alt), alt+enter adds a newline, esc or ctrl+c stops the agent. Text typed while it works is sent with the next tool results.
 
+In terminals that support [OSC 7501](https://tuios.dev/docs/program-status), such as TUIOS, interactive qit reports when a turn is working, done, or has failed. A canceled turn returns to idle. These reports contain no prompt or reply text and do not require a hook or plugin.
+
 Images: local PNG, JPEG and GIF files whose paths appear in the final answer of a turn are drawn after it (up to 4) in terminals with the kitty graphics protocol (Ghostty, kitty), not inside tmux or screen. `"terminal_images": false` turns this off, globally or in a profile.
 
 Commands: `/help`, `/keys`, `/status`, `/config`, `/clear`, `/context`, `/compact`, `/usage`, `/reload`, `/resume`, `/history`, `/copy`, `/profile`, `/effort`, `/skills`, `/mcp`, `/exit` (alias `/quit`), plus `/<skill or command>`. `/` on an empty line opens the picker. `/config` shows the config file, the external tools and the settings `run_code`, `show_reasoning`, `terminal_images` and `subagent_policy`, then opens the picker: Enter switches the highlighted setting and saves it to the config file (into the active profile when the profile sets it), Esc closes. `/config run_code` does it without the picker.

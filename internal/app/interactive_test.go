@@ -287,6 +287,46 @@ func TestTurnReportsPrepareAndProviderErrors(t *testing.T) {
 	}
 }
 
+func TestTurnProgramStatus(t *testing.T) {
+	started := make(chan struct{})
+	p := script(func(ctx context.Context, n int, _ llm.Request) (llm.Message, error) {
+		switch n {
+		case 0:
+			return llmtest.Text("answer"), nil
+		case 1:
+			return llm.Message{}, &llm.APIError{Status: 400, Body: "provider rejected request"}
+		default:
+			close(started)
+			<-ctx.Done()
+			return llm.Message{}, ctx.Err()
+		}
+	})
+	r, out := testRepl(t, config.Config{Model: "m"}, p)
+	r.display.TTY = true
+	r.display.EnableProgramStatus()
+	goTurn(r)
+	goTurn(r)
+	go func() {
+		<-started
+		r.cancelTurn()
+	}()
+	goTurn(r)
+	r.display.ReportProgramStatus(ui.ProgramClear)
+	parts := strings.Split(out.String(), "\x1b]7501;state=")
+	var states []string
+	for _, part := range parts[1:] {
+		state, _, ok := strings.Cut(part, "\x1b\\")
+		if !ok {
+			t.Fatalf("unterminated report: %q", part)
+		}
+		states = append(states, state)
+	}
+	want := "idle:id=qit:app=qit,working:id=qit:app=qit,done:id=qit:app=qit,working:id=qit:app=qit,error:id=qit:app=qit,working:id=qit:app=qit,idle:id=qit:app=qit,clear:id=qit"
+	if got := strings.Join(states, ","); got != want {
+		t.Errorf("states %q, want %q", got, want)
+	}
+}
+
 func TestCancellable(t *testing.T) {
 	r, _ := testRepl(t, config.Config{Model: "m"}, nopProvider{})
 	err := r.cancellable(func(ctx context.Context) error {

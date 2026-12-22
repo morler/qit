@@ -5,9 +5,11 @@ import (
 	"time"
 
 	"github.com/paul-nameless/qit/internal/proc"
+	"github.com/paul-nameless/qit/internal/ui"
 )
 
 func (r *repl) shutdown() {
+	r.display.ReportProgramStatus(ui.ProgramClear)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

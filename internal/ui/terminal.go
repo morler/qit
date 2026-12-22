@@ -44,6 +44,7 @@ const (
 	keyFocusIn
 	keyFocusOut
 	keyDeviceAttrs
+	keyProgramStatus
 )
 
 const (
@@ -58,21 +59,22 @@ type Key struct {
 }
 
 type Terminal struct {
-	fd       int
-	out      *os.File
-	wakeR    int
-	wakeW    int
-	wake     chan struct{}
-	orig     *unix.Termios
-	Keys     chan Key
-	paused   atomic.Bool
-	pauseAck chan struct{}
-	raw      chan []byte
-	closed   atomic.Bool
-	away     atomic.Bool
-	synced   chan struct{}
-	child    atomic.Bool
-	once     sync.Once
+	fd          int
+	out         *os.File
+	wakeR       int
+	wakeW       int
+	wake        chan struct{}
+	orig        *unix.Termios
+	Keys        chan Key
+	paused      atomic.Bool
+	pauseAck    chan struct{}
+	raw         chan []byte
+	closed      atomic.Bool
+	away        atomic.Bool
+	synced      chan struct{}
+	statusProbe atomic.Int32
+	child       atomic.Bool
+	once        sync.Once
 }
 
 func IsTerminal(f *os.File) bool {
@@ -298,7 +300,10 @@ func (t *Terminal) reply(k KeyKind) bool {
 		t.away.Store(false)
 	case keyFocusOut:
 		t.away.Store(true)
+	case keyProgramStatus:
+		t.statusProbe.CompareAndSwap(statusProbing, statusSupported)
 	case keyDeviceAttrs:
+		t.statusProbe.CompareAndSwap(statusProbing, statusUnsupported)
 		select {
 		case t.synced <- struct{}{}:
 		default:
@@ -388,6 +393,8 @@ func decodeEscape(b []byte) (Key, int) {
 		return Key{}, 0
 	}
 	switch b[1] {
+	case ']':
+		return decodeProgramStatus(b)
 	case '[':
 		end := -1
 		for i := 2; i < len(b); i++ {

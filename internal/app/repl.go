@@ -104,6 +104,10 @@ func (r *repl) run() error {
 	r.term = t
 	defer r.resumeHint()
 	defer t.Restore()
+	if r.display.TTY && t.ProbeProgramStatus() {
+		r.display.EnableProgramStatus()
+		defer r.display.ReportProgramStatus(ui.ProgramClear)
+	}
 	ui.OnCrash(r.closeResources)
 	defer ui.CleanupOnPanic()
 	hist := filepath.Join(config.DataDir(), "history")
@@ -344,6 +348,7 @@ func (r *repl) turn(prepare func(context.Context) ([]llm.Block, error), draft st
 	var final string
 	start := time.Now()
 	err := r.cancellable(func(ctx context.Context) error {
+		r.display.ReportProgramStatus(ui.ProgramWorking)
 		blocks, err := prepare(ctx)
 		if err != nil {
 			return err
@@ -383,10 +388,14 @@ func (r *repl) turn(prepare func(context.Context) ([]llm.Block, error), draft st
 		r.notifyTurn(final, err, time.Since(start))
 	}
 	switch {
-	case errors.Is(err, context.Canceled):
+	case r.lastCancelled:
 		r.display.Line(r.display.Color(ui.Yellow, "interrupted"))
+		r.display.ReportProgramStatus(ui.ProgramIdle)
 	case err != nil:
 		r.display.Error(err.Error())
+		r.display.ReportProgramStatus(ui.ProgramError)
+	default:
+		r.display.ReportProgramStatus(ui.ProgramDone)
 	}
 	if stats.Requests > 0 {
 		r.display.Line("")

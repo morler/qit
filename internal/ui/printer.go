@@ -35,26 +35,27 @@ type toolState struct {
 }
 
 type Printer struct {
-	mu          sync.Mutex
-	out         *os.File
-	TTY         bool
-	atLineStart bool
-	footerShown bool
-	inReasoning bool
-	running     map[string]*toolState
-	order       []string
-	draft       string
-	background  func() []string
-	frame       int
-	ticking     bool
-	stopTick    chan struct{}
-	promptDraw  func(width, height int) Frame
-	promptFinal func(width int) string
-	shown       shownFrame
-	md          markdown
-	rmd         markdown
-	images      bool
-	runCode     bool
+	mu            sync.Mutex
+	out           *os.File
+	TTY           bool
+	atLineStart   bool
+	footerShown   bool
+	inReasoning   bool
+	running       map[string]*toolState
+	order         []string
+	draft         string
+	background    func() []string
+	frame         int
+	ticking       bool
+	stopTick      chan struct{}
+	promptDraw    func(width, height int) Frame
+	promptFinal   func(width int) string
+	shown         shownFrame
+	md            markdown
+	rmd           markdown
+	images        bool
+	runCode       bool
+	programStatus bool
 }
 
 type shownFrame struct {
