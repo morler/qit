@@ -39,6 +39,11 @@ type JevConfig struct {
 	APIKeyShell string `json:"api_key_shell"`
 }
 
+type LSPConfig struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+}
+
 type MCPServer struct {
 	Command      string            `json:"command"`
 	Args         []string          `json:"args"`
@@ -93,6 +98,7 @@ type Config struct {
 	HookFiles        []string                  `json:"hook_files"`
 	MCP              map[string]MCPServer      `json:"mcp"`
 	Jev              *JevConfig                `json:"jev"`
+	LSP              *LSPConfig                `json:"lsp"`
 	Picker           string                    `json:"picker"`
 	NotifyCmd        string                    `json:"notify_cmd"`
 	FilePicker       string                    `json:"file_picker"`
@@ -534,6 +540,24 @@ func shellKey(command string) (string, error) {
 
 func (c Config) JevOn() bool {
 	return c.Jev != nil || os.Getenv(JevKeyEnv) != ""
+}
+
+func (c Config) LSPOn() bool {
+	return c.LSP != nil
+}
+
+func (c Config) LSPSettings() LSPConfig {
+	var l LSPConfig
+	if c.LSP != nil {
+		l = *c.LSP
+	}
+	if l.Command == "" {
+		l.Command = "gopls"
+	}
+	if l.Args == nil {
+		l.Args = []string{"serve"}
+	}
+	return l
 }
 
 func (c Config) JevSettings() JevConfig {

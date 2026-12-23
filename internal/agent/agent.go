@@ -89,7 +89,11 @@ func New(o Options) *Agent {
 	subagents := tools.NewSubagents()
 	subagents.SetStallAfter(time.Duration(o.Config.SubagentStallAfter) * time.Second)
 	subagents.SetHardLimit(time.Duration(o.Config.SubagentHardLimit) * time.Second)
-	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, BackgroundSubagent: o.BackgroundSubagent, Subagents: subagents, Jobs: tools.NewJobs(), Jev: o.Config.JevSettings()}
+	var lsp *tools.LSPManager
+	if o.Config.LSPOn() {
+		lsp = tools.NewLSPManager(o.Config.LSPSettings())
+	}
+	env := &tools.Env{Cwd: o.Cwd, Mode: a.Mode, Scratch: a.scratch, Writable: o.Config.ProjectWritable, Allow: o.Config.ReadOnlyAllow, BashTimeout: o.Config.BashTimeout, SpillDir: o.SpillDir, Subagent: o.Subagent, BackgroundSubagent: o.BackgroundSubagent, Subagents: subagents, Jobs: tools.NewJobs(), Jev: o.Config.JevSettings(), LSP: lsp}
 	a.env = env
 	if o.ReportActivity {
 		a.env.Activity = a.recordActivity
@@ -120,7 +124,13 @@ var modeNotes = map[config.Mode]string{config.ModeReadOnly: readOnlyNote, config
 
 func (a *Agent) Mode() config.Mode { return config.Mode(a.mode.Load()) }
 
-func (a *Agent) SetMode(m config.Mode) { a.mode.Store(int32(m)) }
+func (a *Agent) SetMode(m config.Mode) {
+	if a.env != nil && a.env.LSP != nil {
+		a.env.LSP.SetMode(func() { a.mode.Store(int32(m)) })
+		return
+	}
+	a.mode.Store(int32(m))
+}
 
 func (a *Agent) scratch() string {
 	if s := a.Session(); s != nil {
@@ -177,6 +187,9 @@ func (a *Agent) Reset(s *session.Session) {
 	defer a.busy.Unlock()
 	a.env.Jobs.KillAll()
 	a.env.Subagents.Reset(0)
+	if a.env.LSP != nil {
+		a.env.LSP.Reset()
+	}
 	a.resetVM(false)
 	a.setSession(s)
 	a.resetConversation(nil)
@@ -188,6 +201,9 @@ func (a *Agent) Load(s *session.Session, ld session.Loaded) {
 	defer a.busy.Unlock()
 	a.env.Jobs.KillAll()
 	a.env.Subagents.Reset(ld.SubagentCalls)
+	if a.env.LSP != nil {
+		a.env.LSP.Reset()
+	}
 	a.resetVM(hasCells(ld.Messages))
 	a.setSession(s)
 	a.resetConversation(ld.Messages)
@@ -218,13 +234,20 @@ func (a *Agent) update(edit func(*live)) {
 }
 
 func (a *Agent) Reconfigure(cfg config.Config, p llm.Provider) {
+	var stopLSP func()
 	a.update(func(l *live) {
 		l.cfg, l.provider = cfg, p
 		a.env.Allow, a.env.Writable, a.env.BashTimeout = cfg.ReadOnlyAllow, cfg.ProjectWritable, cfg.BashTimeout
 		a.env.Jev = cfg.JevSettings()
+		if a.env.LSP != nil {
+			stopLSP = a.env.LSP.Configure(cfg.LSPSettings(), cfg.LSPOn(), cfg.ReadOnlyAllow, cfg.ProjectWritable)
+		}
 		a.conv.windowWarned = false
 		a.conv.paused, a.conv.thrashAt, a.conv.compactBase = false, 0, 0
 	})
+	if stopLSP != nil {
+		stopLSP()
+	}
 }
 
 func (a *Agent) ReplaceFunction(f *tools.Function) {
@@ -303,6 +326,8 @@ func (a *Agent) Queue(blocks []llm.Block) {
 func (a *Agent) Jobs() *tools.Jobs { return a.env.Jobs }
 
 func (a *Agent) Subagents() *tools.Subagents { return a.env.Subagents }
+
+func (a *Agent) LSPManager() *tools.LSPManager { return a.env.LSP }
 
 func (a *Agent) jobBlocks() []llm.Block {
 	var out []llm.Block

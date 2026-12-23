@@ -177,6 +177,10 @@
       "description": "TypeSafe System One (Jev) API settings for the jev() code-mode function. qit registers jev() when this object is set or TYPESAFE_API_KEY is in the environment; restart qit after changing whether it is enabled. A profile's jev replaces the top-level object as a whole; null resets it. /profile updates endpoint, model and key when jev() was enabled at startup.",
       "anyOf": [{ "$ref": "#/$defs/jev" }, { "type": "null" }]
     },
+    "lsp": {
+      "description": "Go language server settings for the lsp() code-mode function (definition and references through gopls). Setting this object enables lsp() explicitly; the server starts on the first query, runs in the current mode's sandbox and is refused in read-only mode. Restart qit after changing whether it is enabled. A profile's lsp replaces the top-level object as a whole; null resets it.",
+      "anyOf": [{ "$ref": "#/$defs/lsp" }, { "type": "null" }]
+    },
     "picker": {
       "description": "Picker for every menu. \"builtin\" is qit's own fuzzy picker (also `qit pick`). Otherwise a shell command that reads tab-separated items on stdin and prints the chosen line; {prompt} is replaced with the quoted prompt. Default: builtin.",
       "type": "string"
@@ -298,6 +302,21 @@
         "api_key_shell": {
           "description": "Shell command whose first output line is the API key, e.g. \"pass show typesafe-api-key | head -n 1\".",
           "type": "string"
+        }
+      }
+    },
+    "lsp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "description": "Language server executable, from your own configuration (never discovered from the repository). Default: gopls.",
+          "type": "string"
+        },
+        "args": {
+          "description": "Arguments passed to the language server. Default: [\"serve\"] (gopls speaks LSP over stdio).",
+          "type": "array",
+          "items": { "type": "string" }
         }
       }
     },

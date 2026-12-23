@@ -105,6 +105,9 @@ func run(o options) error {
 	defer func() { agent.RemoveScratchIfEmpty(a.Session().ID) }()
 	defer a.Jobs().KillAll()
 	defer a.Subagents().KillAll()
+	if cfg.LSPOn() {
+		defer a.LSPManager().Close()
+	}
 	skills, sys := agent.LoadPrompt(cwd, cfg, agent.ScratchDir(a.Session().ID))
 	a.SetSystem(sys)
 	hooks.Attach(a)
@@ -356,6 +359,9 @@ func buildAgent(cfg config.Config, o options, cwd string, p llm.Provider, displa
 	funcs := []*tools.Function{tools.Read(), tools.Write(), tools.Edit(), tools.Bash(), tools.JobsFunc(), tools.Workflow()}
 	if cfg.JevOn() {
 		funcs = append(funcs, tools.Jev())
+	}
+	if cfg.LSPOn() {
+		funcs = append(funcs, tools.LSP())
 	}
 	var runner *agent.SubagentRunner
 	if !isSub {

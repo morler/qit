@@ -166,7 +166,7 @@ func TestValidateMirrorsSchema(t *testing.T) {
 		_, err := Load(path, "")
 		wantErr(t, err, append(parts, path)...)
 	}
-	path := writeConfig(t, dir, "config.json", `{"api": "anthropic", "cache_ttl": "5m", "reasoning_effort": "max", "max_rounds": 0, "subagent_profiles": ["p"], "profiles": {"p": {"use_for": "x"}}, "mcp": {"gh": {"command": "gh", "tools": ["get_*", "list_issues"], "exclude_tools": ["*delete*"]}}, "jev": {"endpoint": "http://127.0.0.1:8011/v1/systemone", "model": "dgemma"}}`)
+	path := writeConfig(t, dir, "config.json", `{"api": "anthropic", "cache_ttl": "5m", "reasoning_effort": "max", "max_rounds": 0, "subagent_profiles": ["p"], "profiles": {"p": {"use_for": "x"}}, "mcp": {"gh": {"command": "gh", "tools": ["get_*", "list_issues"], "exclude_tools": ["*delete*"]}}, "jev": {"endpoint": "http://127.0.0.1:8011/v1/systemone", "model": "dgemma"}, "lsp": {"command": "gopls", "args": ["serve"]}}`)
 	if _, err := Load(path, ""); err != nil {
 		t.Error(err)
 	}
@@ -333,7 +333,7 @@ func TestSchemaMatchesConfig(t *testing.T) {
 		t.Fatalf("schema.json: %v", err)
 	}
 	checkObject(t, "root", root, reflect.TypeFor[Config]())
-	defs := map[string]reflect.Type{"provider": reflect.TypeFor[Provider](), "mcp_server": reflect.TypeFor[MCPServer](), "jev": reflect.TypeFor[JevConfig]()}
+	defs := map[string]reflect.Type{"provider": reflect.TypeFor[Provider](), "mcp_server": reflect.TypeFor[MCPServer](), "jev": reflect.TypeFor[JevConfig](), "lsp": reflect.TypeFor[LSPConfig]()}
 	nodes := map[string]schemaNode{}
 	for name, typ := range defs {
 		var node schemaNode
@@ -355,6 +355,9 @@ func TestSchemaMatchesConfig(t *testing.T) {
 	}
 	if want := []map[string]string{{"$ref": "#/$defs/jev"}, {"type": "null"}}; !reflect.DeepEqual(root.Properties["jev"].AnyOf, want) {
 		t.Errorf("jev must be a jev object or null (to reset it in a profile): %+v", root.Properties["jev"].AnyOf)
+	}
+	if want := []map[string]string{{"$ref": "#/$defs/lsp"}, {"type": "null"}}; !reflect.DeepEqual(root.Properties["lsp"].AnyOf, want) {
+		t.Errorf("lsp must be an lsp object or null (to reset it in a profile): %+v", root.Properties["lsp"].AnyOf)
 	}
 	enums := map[string][2][]string{
 		"api":              {root.Properties["api"].Enum, apis},

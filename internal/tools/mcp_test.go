@@ -13,9 +13,14 @@ import (
 	"github.com/paul-nameless/qit/internal/mcp"
 	"github.com/paul-nameless/qit/internal/mcp/mcptest"
 	"github.com/paul-nameless/qit/internal/testenv"
+	"github.com/paul-nameless/qit/internal/tools/lsptest"
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv(lsptest.Env) == "1" {
+		lsptest.Serve()
+		os.Exit(0)
+	}
 	if os.Getenv(mcptest.Env) == "1" {
 		mcptest.Serve(os.Stdin, os.Stdout)
 		return

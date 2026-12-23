@@ -14,7 +14,7 @@ A small coding agent for the terminal, built just because.
 ## What it does
 
 - Talks to any OpenAI-compatible API, and Anthropic's native API.
-- Code mode only: the model's one tool, `run`, executes JavaScript that calls `read`, `write`, `edit`, `bash`, `jobs`, `workflow`, `subagent`, `subagent_status`, `subagent_cancel`, `tool_search` and `mcp` (plus `jev` when the Jev config is set), so a whole step (search, read, edit, test) is one call, with independent calls in parallel. The JavaScript engine is qit's own. See [Code mode](#code-mode). Long builds and servers run as background bash jobs; the agent gets a message when one exits instead of polling, and the line after each answer shows how many are still running (`2 bg jobs`).
+- Code mode only: the model's one tool, `run`, executes JavaScript that calls `read`, `write`, `edit`, `bash`, `jobs`, `workflow`, `subagent`, `subagent_status`, `subagent_cancel`, `tool_search`, `mcp` (plus `jev` when the Jev config is set and `lsp` when the LSP config is set), so a whole step (search, read, edit, test) is one call, with independent calls in parallel. The JavaScript engine is qit's own. See [Code mode](#code-mode). Long builds and servers run as background bash jobs; the agent gets a message when one exits instead of polling, and the line after each answer shows how many are still running (`2 bg jobs`).
 - Prompt caching, sessions saved as JSONL, automatic compaction when the context fills up and idle compaction. After a successful compaction, automatic and idle compaction wait for at least 20% growth from the compacted context size. Manual compaction and context-overflow recovery can still run.
 - In a terminal, answers and dimmed reasoning render Markdown as it streams. Tables adapt to the terminal width, wrapping cells without truncation or switching to a vertical key–value list when the columns cannot fit. Non-TTY output keeps the original Markdown.
 - MCP servers start on demand, with per-server limits on which tools the agent may use.
@@ -124,6 +124,16 @@ The agent finds MCP tools with `tool_search()` and calls them with `mcp()`, so t
 ```
 
 With `jev` set (or `TYPESAFE_API_KEY` in the environment), code mode also has `jev(state, questions, {model, assets, long_context})`, which asks TypeSafe's System One API typed questions about one state: `state` is non-empty text, an object or an array; `questions` maps ids to `{type, instructions, criteria?}` with type `noul` (gives P(yes)), `choice` (criteria maps options to descriptions), `score` (criteria lists levels) or `box` (asks about images). It returns `{model, answers, usage}`; `model` overrides `jev.model`, `assets` sends image refs (`{type: "image", format: "png"|"jpg"|"jpeg", data_base64}`), `long_context: true` allows a longer state and images, and `assets` or a `box` question sends the `TypeSafe-Danger-Zone-Images: true` header. The defaults are the endpoint `https://api.typesafe.ai/v1/systemone` and model `jev-latest`; the key comes from `jev.api_key`, `jev.api_key_shell` or `TYPESAFE_API_KEY`. A custom endpoint, such as a local DJev server at `http://127.0.0.1:8011/v1/systemone`, works without a key and gets no Authorization header; the default endpoint requires one and fails before sending. The function is registered at startup, so restart qit to enable or disable it (`/profile` updates endpoint, model and key of an already-enabled function); a profile's `jev` replaces the top-level object and `null` resets it. Read-only mode refuses `jev` because it sends data to an external API. Transient failures (408, 429, 5xx, network) retry up to 4 times, and an API key echoed in an error is redacted.
+
+### LSP
+
+```json
+{
+  "lsp": {"command": "gopls", "args": ["serve"]}
+}
+```
+
+With `lsp` set, code mode also has `lsp(action, file_path, line, column)`, which asks the configured Go language server (`gopls` by default, installed by you; the command comes from your config and is never discovered from the repository) for Go semantic `definition` or `references` at a 1-based line and column (the column counted in UTF-16 code units like editors). It reads the file from disk and syncs the changed document before each query, so saved edits are never silently stale. The server starts on the first query, is reused within one workspace and mode, and is shut down on exit, mode change, permission narrowing or session switch. It runs inside the same sandbox as `bash` (project mode requires a usable OS sandbox; read-only mode refuses `lsp` because it starts a process). Results are capped at 100 locations with `truncated` and `total` when cut; a missing server, a startup failure, a query timeout or an engine error return `status` values `not_installed`, `not_ready`, `timeout` or `unavailable` (fall back to `rg`); qit never accepts workspace edits from the server. The function is registered at startup: restart qit to enable or disable it, and a profile's `lsp` replaces the top-level object (`null` resets it).
 
 ### Code mode
 

@@ -78,14 +78,14 @@ func projectSandbox(ctx context.Context, command string, spec projectSpec) *exec
 	return exec.CommandContext(ctx, sb.path, projectBwrapArgs(command, spec)...)
 }
 
-func projectBwrapArgs(command string, spec projectSpec) []string {
+func projectBwrapPrefix(spec projectSpec) []string {
 	var writable []string
 	for _, w := range spec.writable {
 		if _, err := os.Stat(w); err == nil {
 			writable = append(writable, w)
 		}
 	}
-	args := bwrapArgs(command, writable, execDenied(), false)
+	args := bwrapArgs("", writable, execDenied(), false)
 	prefix := append([]string{}, args[:len(args)-4]...)
 	for _, p := range spec.pinned {
 		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
@@ -97,7 +97,33 @@ func projectBwrapArgs(command string, spec projectSpec) []string {
 			prefix = append(prefix, "--ro-bind", g, g)
 		}
 	}
-	return append(append(prefix, "--unshare-pid"), args[len(args)-4:]...)
+	return append(prefix, "--unshare-pid")
+}
+
+func projectBwrapArgs(command string, spec projectSpec) []string {
+	return append(projectBwrapPrefix(spec), "--die-with-parent", "bash", "-c", command)
+}
+
+func projectSandboxProgram(ctx context.Context, name string, args []string, spec projectSpec) *exec.Cmd {
+	sb := sandbox()
+	if runtime.GOOS == "darwin" {
+		var sbArgs []string
+		for i, r := range spec.writable {
+			sbArgs = append(sbArgs, "-D", fmt.Sprintf("W%d=%s", i, r))
+		}
+		for i, g := range spec.guarded {
+			sbArgs = append(sbArgs, "-D", fmt.Sprintf("G%d=%s", i, g))
+		}
+		for i, s := range spec.sockets {
+			sbArgs = append(sbArgs, "-D", fmt.Sprintf("S%d=%s", i, s))
+		}
+		for i, p := range spec.pinned {
+			sbArgs = append(sbArgs, "-D", fmt.Sprintf("P%d=%s", i, p))
+		}
+		sbArgs = append(sbArgs, "-p", projectProfile(spec), name)
+		return exec.CommandContext(ctx, sb.path, append(sbArgs, args...)...)
+	}
+	return exec.CommandContext(ctx, sb.path, append(append(projectBwrapPrefix(spec), "--die-with-parent", "--", name), args...)...)
 }
 
 var goDirs = sync.OnceValue(func() []string {

@@ -71,6 +71,11 @@ When a change takes effect in a running session:
 - qit registers `jev()` at startup when `jev` is set or `TYPESAFE_API_KEY` is in the environment; restart qit to enable or disable it. In read-only mode `jev()` is refused.
 - A custom endpoint such as a local DJev server works without a key: qit sends no Authorization header when no key is set. The default endpoint requires a key and reports an error before sending.
 
+## LSP
+
+- The optional top-level (or profile) `lsp` object enables the `lsp()` code-mode function: `command` (default `gopls`) and `args` (default `["serve"]`). It is explicit user configuration; never guess a language server command from the repository.
+- Restart qit to enable or disable it. A profile's `lsp` replaces the top-level object and `null` resets it. `lsp()` is refused in read-only mode and runs in the current sandbox in project mode.
+
 ## Secrets
 
 - Treat `api_key` values (including `jev.api_key`) and every value under `mcp.<name>.env` as secrets: never print, copy or move them, and never put one in a file that did not have it. Prefer `api_key_shell` (for example `"pass show openrouter-api-key | head -n 1"`) over `api_key`.

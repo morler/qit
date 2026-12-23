@@ -68,6 +68,8 @@ func exampleArgs(name string) string {
 		return `await workflow("create", {items: [{id: "step", text: "..."}]})`
 	case "jev":
 		return `await jev("state text", {risky: {type: "noul", instructions: "..."}})`
+	case "lsp":
+		return `await lsp("definition", "internal/app/run.go", 10, 5)`
 	case "tool_search":
 		return `await tool_search("issue")`
 	case "mcp":
@@ -122,6 +124,7 @@ type Env struct {
 	Activity           func(kind, text string)
 	Jobs               *Jobs
 	Jev                config.JevConfig
+	LSP                *LSPManager
 	PreHook            Hook
 	PostHook           PostHook
 	evidence           atomic.Bool
