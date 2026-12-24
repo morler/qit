@@ -5,10 +5,14 @@ status: closed
 priority: medium
 labels:
     - feature
+relations:
+    related-to:
+        - 80
+        - 81
 created: "2026-12-20"
 updated: "2026-12-24"
 closed: "2026-12-24"
-change: kroyypmkmukluplsvqpxxpnttrrrnovy
+change: stwmqlnuzztoqqxlutmxqoomopkrzntv
 ---
 
 ## 背景
