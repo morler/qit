@@ -715,27 +715,39 @@ func (c *lspClient) post(method string, params any) error {
 }
 
 func (c *lspClient) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	id := c.nextID.Add(1)
-	ch := make(chan lspMsg, 1)
-	c.mu.Lock()
-	c.pending[id] = ch
-	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		delete(c.pending, id)
-		c.mu.Unlock()
-	}()
-	msg := map[string]any{"jsonrpc": "2.0", "id": id, "method": method}
+	msg := map[string]any{"method": method}
 	if params != nil {
 		msg["params"] = params
 	}
-	if err := c.send(ctx, msg); err != nil {
+	id, ch, err := c.sendRequest(ctx, msg)
+	if err != nil {
 		return nil, err
 	}
 	return c.waitReply(ctx, id, ch)
 }
 
-func (c *lspClient) waitReply(ctx context.Context, id int64, ch chan lspMsg) (json.RawMessage, error) {
+func (c *lspClient) sendRequest(ctx context.Context, msg map[string]any) (int64, <-chan lspMsg, error) {
+	id := c.nextID.Add(1)
+	ch := make(chan lspMsg, 1)
+	c.mu.Lock()
+	c.pending[id] = ch
+	c.mu.Unlock()
+	msg["jsonrpc"], msg["id"] = "2.0", id
+	if err := c.send(ctx, msg); err != nil {
+		c.removePending(id)
+		return 0, nil, err
+	}
+	return id, ch, nil
+}
+
+func (c *lspClient) removePending(id int64) {
+	c.mu.Lock()
+	delete(c.pending, id)
+	c.mu.Unlock()
+}
+
+func (c *lspClient) waitReply(ctx context.Context, id int64, ch <-chan lspMsg) (json.RawMessage, error) {
+	defer c.removePending(id)
 	select {
 	case m := <-ch:
 		return m.reply()
@@ -778,22 +790,11 @@ func (c *lspClient) query(ctx context.Context, uri, text, method string, params 
 		c.orderMu.Unlock()
 		return nil, err
 	}
-	id := c.nextID.Add(1)
-	ch := make(chan lspMsg, 1)
-	c.mu.Lock()
-	c.pending[id] = ch
-	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		delete(c.pending, id)
-		c.mu.Unlock()
-	}()
-	msg := map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}
-	if err := c.send(ctx, msg); err != nil {
-		c.orderMu.Unlock()
+	id, ch, err := c.sendRequest(ctx, map[string]any{"method": method, "params": params})
+	c.orderMu.Unlock()
+	if err != nil {
 		return nil, err
 	}
-	c.orderMu.Unlock()
 	return c.waitReply(ctx, id, ch)
 }
 
