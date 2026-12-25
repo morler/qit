@@ -228,6 +228,16 @@ func Serve() {
 				write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32602, "message": errs}})
 				continue
 			}
+			if mode == "frame-error-once" {
+				path := os.Getenv(CrashEnv)
+				if _, err := os.Stat(path); os.IsNotExist(err) {
+					if err := os.WriteFile(path, nil, 0o600); err == nil {
+						fmt.Fprint(out, "Content-Length: 16777217\r\n\r\n")
+						_ = out.Flush()
+						continue
+					}
+				}
+			}
 			if mode == "query-hang" {
 				continue
 			}

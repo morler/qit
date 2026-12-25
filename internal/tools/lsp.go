@@ -26,14 +26,16 @@ import (
 )
 
 const (
-	lspInitTimeout  = 30 * time.Second
-	lspQueryTimeout = 30 * time.Second
-	lspCloseGrace   = 500 * time.Millisecond
-	lspNotifyWait   = 2 * time.Second
-	lspMaxItems     = 100
-	lspTailBytes    = 4096
-	lspTailLines    = 5
-	lspQueue        = 64
+	lspInitTimeout    = 30 * time.Second
+	lspQueryTimeout   = 30 * time.Second
+	lspCloseGrace     = 500 * time.Millisecond
+	lspNotifyWait     = 2 * time.Second
+	lspMaxItems       = 100
+	lspTailBytes      = 4096
+	lspTailLines      = 5
+	lspQueue          = 64
+	lspMaxHeaderBytes = 8 << 10
+	lspMaxBodyBytes   = 16 << 20
 )
 
 type lspArgs struct {
@@ -161,6 +163,7 @@ type lspClient struct {
 	nextID    atomic.Int64
 	pending   map[int64]chan lspMsg
 	done      chan struct{}
+	readErr   error
 	wait      chan struct{}
 	wfail     chan struct{}
 	write     sync.Once
@@ -549,7 +552,6 @@ func (c *lspClient) writeLoop() {
 			_, err := c.stdin.Write(f.data)
 			if err != nil {
 				c.write.Do(func() { close(c.wfail) })
-				c.failPending()
 			}
 			f.err <- err
 			if err != nil {
@@ -563,11 +565,14 @@ func (c *lspClient) writeLoop() {
 
 func (c *lspClient) readLoop(r io.Reader) {
 	defer close(c.done)
-	br := bufio.NewReaderSize(r, 64<<10)
+	br := bufio.NewReaderSize(r, lspMaxHeaderBytes)
 	for {
 		body, err := readLSPFrame(br)
 		if err != nil {
-			c.failPending()
+			c.readErr = errLSPExited
+			if err != io.EOF {
+				c.readErr = fmt.Errorf("%w: %v", errLSPExited, err)
+			}
 			return
 		}
 		var m lspMsg
@@ -606,52 +611,62 @@ func replyUnsupported(id json.RawMessage) lspReply {
 	return lspReply{raw: b}
 }
 
-func readLSPFrame(r *bufio.Reader) ([]byte, error) {
-	length := -1
+func readLSPHeader(r *bufio.Reader) (int, error) {
+	remaining, length := lspMaxHeaderBytes, -1
 	for {
-		line, err := r.ReadString('\n')
-		if err != nil {
-			return nil, err
+		line, err := r.ReadSlice('\n')
+		if len(line) > remaining || errors.Is(err, bufio.ErrBufferFull) {
+			return 0, fmt.Errorf("LSP header exceeds %d bytes", lspMaxHeaderBytes)
 		}
-		line = strings.TrimRight(line, "\r\n")
-		if line == "" {
+		if err != nil {
+			if err == io.EOF && len(line) == 0 && remaining == lspMaxHeaderBytes {
+				return 0, io.EOF
+			}
+			return 0, fmt.Errorf("reading LSP header: %w", err)
+		}
+		remaining -= len(line)
+		value := strings.TrimRight(string(line), "\r\n")
+		if value == "" {
 			break
 		}
-		if v, ok := strings.CutPrefix(line, "Content-Length:"); ok {
+		if v, ok := strings.CutPrefix(value, "Content-Length:"); ok {
 			n, err := strconv.Atoi(strings.TrimSpace(v))
 			if err != nil || n < 0 {
-				return nil, errors.New("bad Content-Length")
+				return 0, errors.New("bad Content-Length")
+			}
+			if n > lspMaxBodyBytes {
+				return 0, fmt.Errorf("LSP body exceeds %d bytes (Content-Length: %d)", lspMaxBodyBytes, n)
 			}
 			length = n
 		}
+		if remaining == 0 {
+			return 0, fmt.Errorf("LSP header exceeds %d bytes", lspMaxHeaderBytes)
+		}
 	}
 	if length < 0 {
-		return nil, errors.New("missing Content-Length")
+		return 0, errors.New("missing Content-Length")
+	}
+	return length, nil
+}
+
+func readLSPFrame(r *bufio.Reader) ([]byte, error) {
+	length, err := readLSPHeader(r)
+	if err != nil {
+		return nil, err
 	}
 	body := make([]byte, length)
 	if _, err := io.ReadFull(r, body); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reading LSP body (%d bytes): %w", length, err)
 	}
 	return body, nil
 }
 
-const lspExitCode = -32099
-
-func (c *lspClient) failPending() {
-	c.mu.Lock()
-	pending := c.pending
-	c.pending = map[int64]chan lspMsg{}
-	c.mu.Unlock()
-	fail := lspMsg{Error: &lspRPCError{Code: lspExitCode, Message: "language server exited"}}
-	for _, ch := range pending {
-		select {
-		case ch <- fail:
-		default:
-		}
-	}
-}
-
 func (c *lspClient) send(ctx context.Context, v any) error {
+	select {
+	case <-c.done:
+		return c.readErr
+	default:
+	}
 	var frame []byte
 	if r, ok := v.(lspReply); ok {
 		frame = append([]byte(fmt.Sprintf("Content-Length: %d\r\n\r\n", len(r.raw))), r.raw...)
@@ -666,7 +681,7 @@ func (c *lspClient) send(ctx context.Context, v any) error {
 	select {
 	case c.out <- f:
 	case <-c.done:
-		return errLSPExited
+		return c.readErr
 	case <-c.wfail:
 		return errLSPExited
 	case <-c.quit:
@@ -682,7 +697,7 @@ func (c *lspClient) send(ctx context.Context, v any) error {
 		}
 		return nil
 	case <-c.done:
-		return errLSPExited
+		return c.readErr
 	case <-c.wfail:
 		return errLSPExited
 	case <-c.quit:
@@ -715,24 +730,24 @@ func (c *lspClient) request(ctx context.Context, method string, params any) (jso
 		msg["params"] = params
 	}
 	if err := c.send(ctx, msg); err != nil {
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			return nil, err
-		}
-		return nil, errLSPExited
+		return nil, err
 	}
 	return c.waitReply(ctx, id, ch)
 }
 
 func (c *lspClient) waitReply(ctx context.Context, id int64, ch chan lspMsg) (json.RawMessage, error) {
 	select {
-	case m, ok := <-ch:
-		if !ok || (m.Error != nil && m.Error.Code == lspExitCode) {
-			return nil, errLSPExited
+	case m := <-ch:
+		return m.reply()
+	case <-c.done:
+		select {
+		case m := <-ch:
+			return m.reply()
+		default:
+			return nil, c.readErr
 		}
-		if m.Error != nil {
-			return nil, errors.New(m.Error.Message)
-		}
-		return m.Result, nil
+	case <-c.wfail:
+		return nil, errLSPExited
 	case <-ctx.Done():
 		go func() {
 			nctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -741,6 +756,13 @@ func (c *lspClient) waitReply(ctx context.Context, id int64, ch chan lspMsg) (js
 		}()
 		return nil, ctx.Err()
 	}
+}
+
+func (m lspMsg) reply() (json.RawMessage, error) {
+	if m.Error != nil {
+		return nil, errors.New(m.Error.Message)
+	}
+	return m.Result, nil
 }
 
 func (c *lspClient) query(ctx context.Context, uri, text, method string, params any) (json.RawMessage, error) {
@@ -754,10 +776,7 @@ func (c *lspClient) query(ctx context.Context, uri, text, method string, params 
 	}
 	if err := c.syncDocument(ctx, uri, text); err != nil {
 		c.orderMu.Unlock()
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			return nil, err
-		}
-		return nil, errLSPExited
+		return nil, err
 	}
 	id := c.nextID.Add(1)
 	ch := make(chan lspMsg, 1)
@@ -772,10 +791,7 @@ func (c *lspClient) query(ctx context.Context, uri, text, method string, params 
 	msg := map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}
 	if err := c.send(ctx, msg); err != nil {
 		c.orderMu.Unlock()
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			return nil, err
-		}
-		return nil, errLSPExited
+		return nil, err
 	}
 	c.orderMu.Unlock()
 	return c.waitReply(ctx, id, ch)

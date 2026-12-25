@@ -2,9 +2,11 @@ package tools
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -629,6 +631,120 @@ func TestLSPErrorStatus(t *testing.T) {
 	res = k.cell("await lsp(\"bad\", \"main.go\", 1, 1)")
 	if !res.IsError || !strings.Contains(res.Text, "action") {
 		t.Errorf("bad action: %+v", res)
+	}
+}
+
+func TestReadLSPFrameConsecutiveFrames(t *testing.T) {
+	t.Parallel()
+	first := []byte(`{"jsonrpc":"2.0","id":1,"result":{}}`)
+	second := []byte(`{"jsonrpc":"2.0","id":2,"result":{"ok":true}}`)
+	var wire []byte
+	wire = append(wire, "Content-Length: "+strconv.Itoa(len(first))+"\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\nX-Extra: 1\r\n\r\n"...)
+	wire = append(wire, first...)
+	wire = append(wire, "Content-Length: "+strconv.Itoa(len(second))+"\r\n\r\n"...)
+	wire = append(wire, second...)
+	br := bufio.NewReaderSize(bytes.NewReader(wire), lspMaxHeaderBytes)
+	for i, want := range [][]byte{first, second} {
+		got, err := readLSPFrame(br)
+		if err != nil {
+			t.Fatalf("frame %d: %v", i, err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("frame %d = %q, want %q", i, got, want)
+		}
+	}
+	if n, err := readLSPHeader(br); !errors.Is(err, io.EOF) || n != 0 {
+		t.Fatalf("after frames: n=%d err=%v, want 0, io.EOF", n, err)
+	}
+}
+
+func TestReadLSPHeaderExactLimit(t *testing.T) {
+	t.Parallel()
+	prefix := "Content-Length: 1\r\nX-Pad: "
+	const suffix = "\r\n\r\n"
+	header := prefix + strings.Repeat("a", lspMaxHeaderBytes-len(prefix)-len(suffix)) + suffix
+	body, err := readLSPFrame(bufio.NewReaderSize(strings.NewReader(header+"x"), lspMaxHeaderBytes))
+	if err != nil || string(body) != "x" {
+		t.Fatalf("exact header frame: body=%q err=%v, want \"x\", nil", body, err)
+	}
+}
+
+func TestReadLSPHeaderOverLimit(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		header string
+	}{
+		{
+			name:   "total header bytes",
+			header: "Content-Length: 1\r\n" + strings.Repeat("X: "+strings.Repeat("a", 123)+"\r\n", lspMaxHeaderBytes/128) + "\r\n",
+		},
+		{
+			name:   "single long line",
+			header: "Content-Length: 1\r\nX-Pad: " + strings.Repeat("a", lspMaxHeaderBytes) + "\r\n\r\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			br := bufio.NewReaderSize(strings.NewReader(tc.header), lspMaxHeaderBytes)
+			if _, err := readLSPFrame(br); err == nil || !strings.Contains(err.Error(), "header exceeds") {
+				t.Fatalf("readLSPFrame err = %v, want header exceeds", err)
+			}
+		})
+	}
+}
+
+func TestReadLSPBodyLimit(t *testing.T) {
+	t.Parallel()
+	atLimit := "Content-Length: " + strconv.Itoa(lspMaxBodyBytes) + "\r\n\r\n"
+	br := bufio.NewReaderSize(strings.NewReader(atLimit), lspMaxHeaderBytes)
+	n, err := readLSPHeader(br)
+	if err != nil || n != lspMaxBodyBytes {
+		t.Fatalf("body at limit: n=%d err=%v, want %d, nil", n, err, lspMaxBodyBytes)
+	}
+	over := "Content-Length: " + strconv.Itoa(lspMaxBodyBytes+1) + "\r\n\r\n"
+	br.Reset(strings.NewReader(over))
+	if _, err := readLSPFrame(br); err == nil || !strings.Contains(err.Error(), "body exceeds") {
+		t.Fatalf("body over limit err = %v, want body exceeds", err)
+	}
+}
+
+func TestReadLSPFrameTruncated(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		wire string
+		want string
+	}{
+		{
+			name: "header",
+			wire: "Content-Length: 5\r\nX-Pad: partial",
+			want: "reading LSP header",
+		},
+		{
+			name: "body",
+			wire: "Content-Length: 5\r\n\r\nabc",
+			want: "reading LSP body",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			br := bufio.NewReaderSize(strings.NewReader(tc.wire), lspMaxHeaderBytes)
+			_, err := readLSPFrame(br)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("truncated %s err = %v, want %q", tc.name, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestReadLSPFrameEmptyStreamIsEOF(t *testing.T) {
+	t.Parallel()
+	br := bufio.NewReaderSize(strings.NewReader(""), lspMaxHeaderBytes)
+	if _, err := readLSPFrame(br); !errors.Is(err, io.EOF) {
+		t.Fatalf("empty stream err = %v, want io.EOF", err)
 	}
 }
 
