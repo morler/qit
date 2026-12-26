@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/llm"
 )
 
 type Tokens int

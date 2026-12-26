@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/agent"
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/agent"
+	"github.com/morler/qit/internal/config"
 )
 
 func TestSkillBlocks(t *testing.T) {

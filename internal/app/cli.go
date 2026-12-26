@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/config"
 )
 
 type cliArgs struct {

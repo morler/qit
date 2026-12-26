@@ -1,6 +1,6 @@
 package app
 
-import "github.com/paul-nameless/qit/internal/session"
+import "github.com/morler/qit/internal/session"
 
 func (r *repl) showHistory() error {
 	entries, err := session.Entries(r.agent.Session().Path)

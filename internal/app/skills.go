@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/paul-nameless/qit/internal/agent"
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/agent"
+	"github.com/morler/qit/internal/llm"
 )
 
 const skillOpen = "<skill name="

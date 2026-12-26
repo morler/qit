@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/jsvm"
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/jsvm"
+	"github.com/morler/qit/internal/llm"
 )
 
 type callKind int

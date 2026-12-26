@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/session"
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/session"
+	"github.com/morler/qit/internal/ui"
 )
 
 const previewResultLines = 6

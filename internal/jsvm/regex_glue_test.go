@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/jsvm/regex"
+	"github.com/morler/qit/internal/jsvm/regex"
 )
 
 func TestRegexUTF16(t *testing.T) {

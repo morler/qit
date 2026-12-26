@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/proc"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/proc"
 )
 
 const (

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/ui"
 )
 
 const browseDirTimeout = 2 * time.Second

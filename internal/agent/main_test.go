@@ -4,8 +4,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/testenv"
-	"github.com/paul-nameless/qit/internal/tools/lsptest"
+	"github.com/morler/qit/internal/testenv"
+	"github.com/morler/qit/internal/tools/lsptest"
 )
 
 func TestMain(m *testing.M) {

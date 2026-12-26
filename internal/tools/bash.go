@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qit/internal/jsvm"
-	"github.com/paul-nameless/qit/internal/proc"
+	"github.com/morler/qit/internal/jsvm"
+	"github.com/morler/qit/internal/proc"
 )
 
 type bashArgs struct {

@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/strutil"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/strutil"
 )
 
 const (

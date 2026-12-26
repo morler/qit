@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/morler/qit/internal/tools"
 )
 
 func ScratchDir(sessionID string) string {

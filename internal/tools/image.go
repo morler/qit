@@ -12,8 +12,8 @@ import (
 	"math"
 	"sync"
 
-	"github.com/paul-nameless/qit/internal/imgutil"
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/imgutil"
+	"github.com/morler/qit/internal/llm"
 )
 
 const (

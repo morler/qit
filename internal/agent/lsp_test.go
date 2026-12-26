@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/llm/llmtest"
-	"github.com/paul-nameless/qit/internal/proc"
-	"github.com/paul-nameless/qit/internal/tools"
-	"github.com/paul-nameless/qit/internal/tools/lsptest"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/llm/llmtest"
+	"github.com/morler/qit/internal/proc"
+	"github.com/morler/qit/internal/tools"
+	"github.com/morler/qit/internal/tools/lsptest"
 )
 
 func lspAgent(t *testing.T, p *llmtest.Provider) (*Agent, string) {

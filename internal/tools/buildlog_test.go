@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/llm"
 )
 
 func TestGoBuildLogCommand(t *testing.T) {

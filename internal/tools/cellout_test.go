@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/config"
 )
 
 func TestCellErrorsText(t *testing.T) {

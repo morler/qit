@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/strutil"
-	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/strutil"
+	"github.com/morler/qit/internal/tools"
 )
 
 const buildLogMinBytes = 3000

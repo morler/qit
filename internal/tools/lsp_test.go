@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/proc"
-	"github.com/paul-nameless/qit/internal/tools/lsptest"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/proc"
+	"github.com/morler/qit/internal/tools/lsptest"
 	"golang.org/x/sys/unix"
 )
 

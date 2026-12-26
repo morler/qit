@@ -19,11 +19,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/proc"
-	"github.com/paul-nameless/qit/internal/session"
-	"github.com/paul-nameless/qit/internal/tools"
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/proc"
+	"github.com/morler/qit/internal/session"
+	"github.com/morler/qit/internal/tools"
+	"github.com/morler/qit/internal/ui"
 )
 
 type hookCmd struct {

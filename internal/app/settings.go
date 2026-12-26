@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/ui"
 )
 
 type setting struct {

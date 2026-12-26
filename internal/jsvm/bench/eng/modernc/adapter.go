@@ -3,7 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
-	"github.com/paul-nameless/qit/internal/jsvm/bench/harness"
+	"github.com/morler/qit/internal/jsvm/bench/harness"
 	"os"
 
 	"modernc.org/quickjs"

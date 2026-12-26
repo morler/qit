@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paul-nameless/qit/internal/jsvm/bench/harness"
+	"github.com/morler/qit/internal/jsvm/bench/harness"
 )
 
 type gateRule struct {

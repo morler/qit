@@ -15,9 +15,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/mcp"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/mcp"
 )
 
 func readOnlyMode() config.Mode { return config.ModeReadOnly }

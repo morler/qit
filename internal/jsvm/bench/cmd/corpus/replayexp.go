@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/jsvm/bench/harness"
-	"github.com/paul-nameless/qit/internal/jsvm/bench/oracle"
-	"github.com/paul-nameless/qit/internal/jsvm/bench/pool"
+	"github.com/morler/qit/internal/jsvm/bench/harness"
+	"github.com/morler/qit/internal/jsvm/bench/oracle"
+	"github.com/morler/qit/internal/jsvm/bench/pool"
 )
 
 type ExpRow struct {

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/config"
 )
 
 func taskStatus(s *Subagents, id int) string {

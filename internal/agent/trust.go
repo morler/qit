@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/config"
 )
 
 type AskFunc func(dir, header string, lines []string) bool

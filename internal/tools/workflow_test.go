@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/llm"
 )
 
 const wfCreate = `return await workflow("create", {items: [{id: "test", text: "run the suite", requires_evidence: true}, {id: "read", text: "read the file"}]})`

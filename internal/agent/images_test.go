@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/llm/llmtest"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/llm/llmtest"
 )
 
 func imageRound(i int) []llm.Message {

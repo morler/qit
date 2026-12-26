@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/ui"
 )
 
 func pickMain(args []string, in io.Reader, out io.Writer) int {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/config"
 )
 
 func TestSubagentBackgroundDispatchAndCancel(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/paul-nameless/qit/internal/jsvm/bench/oracle"
+	"github.com/morler/qit/internal/jsvm/bench/oracle"
 )
 
 type verdict int

@@ -4,8 +4,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/proc"
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/proc"
+	"github.com/morler/qit/internal/ui"
 )
 
 func (r *repl) shutdown() {

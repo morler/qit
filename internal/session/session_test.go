@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/llm"
 )
 
 func call(id string) llm.Message {

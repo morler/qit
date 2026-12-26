@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/config"
 )
 
 func TestBannerVersion(t *testing.T) {

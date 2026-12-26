@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/config"
 )
 
 func TestStructuredSubagentResults(t *testing.T) {

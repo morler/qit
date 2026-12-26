@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/agent"
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/llm/llmtest"
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/agent"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/llm/llmtest"
+	"github.com/morler/qit/internal/ui"
 	"golang.org/x/sys/unix"
 )
 

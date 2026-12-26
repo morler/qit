@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qit/internal/strutil"
+	"github.com/morler/qit/internal/strutil"
 )
 
 const (

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/ui"
 )
 
 func TestPick(t *testing.T) {

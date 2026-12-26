@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/strutil"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/strutil"
 )
 
 const (

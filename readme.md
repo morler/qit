@@ -1,6 +1,6 @@
 # qit
 
-A small coding agent for the terminal, built just because.
+A small coding agent for the terminal, built just because. It started as a fork of [paul-nameless/qi](https://github.com/paul-nameless/qi) and is now maintained independently.
 
 ![qit fixing a failing test, then the command menu and /context](demo.gif)
 
@@ -23,7 +23,7 @@ A small coding agent for the terminal, built just because.
 ## Install
 
 ```bash
-go install github.com/paul-nameless/qit@latest
+go install github.com/morler/qit@latest
 ```
 
 ## Configure

@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/agent"
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/agent"
+	"github.com/morler/qit/internal/ui"
 )
 
 func headlessPrompt(query string, stdinPiped bool) (string, error) {

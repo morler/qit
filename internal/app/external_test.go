@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/proc"
+	"github.com/morler/qit/internal/proc"
 )
 
 func TestChooseRunsPickerDetached(t *testing.T) {

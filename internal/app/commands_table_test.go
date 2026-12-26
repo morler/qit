@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/agent"
+	"github.com/morler/qit/internal/agent"
 )
 
 func TestCommandTable(t *testing.T) {

@@ -16,11 +16,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/llm/llmtest"
-	"github.com/paul-nameless/qit/internal/session"
-	"github.com/paul-nameless/qit/internal/tools"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/llm/llmtest"
+	"github.com/morler/qit/internal/session"
+	"github.com/morler/qit/internal/tools"
 	"golang.org/x/sys/unix"
 )
 

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/config"
+	"github.com/morler/qit/internal/config"
 )
 
 const Env = "QIT_FAKE_LSP"

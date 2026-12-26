@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/llm"
 )
 
 func lastCodeBlock(msgs []llm.Message) string {

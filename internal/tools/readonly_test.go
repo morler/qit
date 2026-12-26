@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/llm"
+	"github.com/morler/qit/internal/llm"
 )
 
 func TestCheckReadOnly(t *testing.T) {

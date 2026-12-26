@@ -20,9 +20,9 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/proc"
-	"github.com/paul-nameless/qit/internal/strutil"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/proc"
+	"github.com/morler/qit/internal/strutil"
 )
 
 const (

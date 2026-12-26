@@ -11,7 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/paul-nameless/qit/internal/ui"
+	"github.com/morler/qit/internal/ui"
 )
 
 func keyEditor(t *testing.T, keys ...ui.Key) *ui.Editor {

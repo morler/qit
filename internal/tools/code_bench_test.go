@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/jsvm"
+	"github.com/morler/qit/internal/jsvm"
 )
 
 func BenchmarkArgChecks(b *testing.B) {

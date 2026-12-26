@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paul-nameless/qit/internal/config"
-	"github.com/paul-nameless/qit/internal/llm"
-	"github.com/paul-nameless/qit/internal/mcp"
-	"github.com/paul-nameless/qit/internal/mcp/mcptest"
-	"github.com/paul-nameless/qit/internal/testenv"
-	"github.com/paul-nameless/qit/internal/tools/lsptest"
+	"github.com/morler/qit/internal/config"
+	"github.com/morler/qit/internal/llm"
+	"github.com/morler/qit/internal/mcp"
+	"github.com/morler/qit/internal/mcp/mcptest"
+	"github.com/morler/qit/internal/testenv"
+	"github.com/morler/qit/internal/tools/lsptest"
 )
 
 func TestMain(m *testing.M) {
