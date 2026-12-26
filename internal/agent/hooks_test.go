@@ -165,6 +165,43 @@ func TestMCPHookNaming(t *testing.T) {
 	}
 }
 
+func TestSubagentHookInputProfile(t *testing.T) {
+	t.Parallel()
+	out := filepath.Join(t.TempDir(), "payloads")
+	h := writeHooks(t, `{"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"cat >> '`+out+`'; echo >> '`+out+`'"}]}]}`)
+	ctx := context.Background()
+	if block, reason, _ := h.PreToolUse(ctx, hookCall("subagent", `{"prompt":"x","profile":"fast"}`)); block {
+		t.Fatalf("explicit profile blocked: %s", reason)
+	}
+	if block, reason, _ := h.PreToolUse(ctx, hookCall("subagent", `{"prompt":"y"}`)); block {
+		t.Fatalf("default profile blocked: %s", reason)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type payload struct {
+		ToolInput map[string]any `json:"tool_input"`
+	}
+	var payloads []payload
+	for line := range strings.Lines(strings.TrimSpace(string(data))) {
+		var p payload
+		if err := json.Unmarshal([]byte(line), &p); err != nil {
+			t.Fatal(err)
+		}
+		payloads = append(payloads, p)
+	}
+	if len(payloads) != 2 {
+		t.Fatalf("got %d payloads, want 2", len(payloads))
+	}
+	if got := payloads[0].ToolInput["profile"]; got != "fast" {
+		t.Errorf("explicit profile: tool_input.profile = %v, want fast", got)
+	}
+	if _, found := payloads[1].ToolInput["profile"]; found {
+		t.Errorf("default profile: tool_input has profile %v, want absent", payloads[1].ToolInput["profile"])
+	}
+}
+
 func TestEmptyHooks(t *testing.T) {
 	t.Parallel()
 	var h *Hooks
