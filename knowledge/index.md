@@ -7,3 +7,5 @@ description: "Persistent memory bundle for this repository."
 # qit Knowledge Base
 
 Persistent memory bundle for this repository.
+
+* [Architecture](architecture/index.md) - Design decisions.

@@ -41,6 +41,7 @@ type repl struct {
 	lastIntr      time.Time
 	lastCancelled bool
 	autoTurns     int
+	goal          goalRun
 }
 
 const maxAutoTurns = 3
@@ -161,18 +162,24 @@ func (r *repl) run() error {
 			continue
 		}
 		r.stopIdle()
-		r.autoTurns = 0
+		if line != "/goal" {
+			r.autoTurns = 0
+		}
 		images := r.editor.TakeImages(line)
 		text, quit := r.handleInput(line)
 		if quit {
 			return nil
 		}
-		if text != "" {
-			draft = r.turn(func(ctx context.Context) ([]llm.Block, error) {
-				return submitPrompt(ctx, r.agent, r.display, r.hooks, r.skills, text, text, line, images...)
-			}, draft)
+		if r.goal.running() {
+			draft = r.runGoal(draft, images)
+		} else {
+			if text != "" {
+				draft = r.turn(func(ctx context.Context) ([]llm.Block, error) {
+					return submitPrompt(ctx, r.agent, r.display, r.hooks, r.skills, text, text, line, images...)
+				}, draft)
+			}
+			draft = r.runQueued(draft)
 		}
-		draft = r.runQueued(draft)
 		r.armIdle()
 	}
 }
@@ -344,10 +351,18 @@ func (r *repl) cancellable(fn func(ctx context.Context) error) error {
 }
 
 func (r *repl) turn(prepare func(context.Context) ([]llm.Block, error), draft string) string {
+	_ = r.cancellable(func(ctx context.Context) error {
+		draft, _, _ = r.turnWithContext(ctx, prepare, draft)
+		return nil
+	})
+	return draft
+}
+
+func (r *repl) turnWithContext(ctx context.Context, prepare func(context.Context) ([]llm.Block, error), draft string) (string, string, error) {
 	var stats agent.TurnStats
 	var final string
 	start := time.Now()
-	err := r.cancellable(func(ctx context.Context) error {
+	err := func() error {
 		r.display.ReportProgramStatus(ui.ProgramWorking)
 		blocks, err := prepare(ctx)
 		if err != nil {
@@ -373,7 +388,7 @@ func (r *repl) turn(prepare func(context.Context) ([]llm.Block, error), draft st
 		draft = <-draftCh
 		queue.wait()
 		return err
-	})
+	}()
 	r.display.EndBlock()
 	if err == nil && r.agent.Config().TerminalImagesOn() {
 		r.display.Images(final)
@@ -403,7 +418,7 @@ func (r *repl) turn(prepare func(context.Context) ([]llm.Block, error), draft st
 		r.display.Info(stats.String(r.agent.ContextShort(), time.Since(start), time.Now()))
 		r.display.Line("")
 	}
-	return draft
+	return draft, final, err
 }
 
 type submitQueue struct {
@@ -431,6 +446,10 @@ func (q *submitQueue) wait() {
 }
 
 func (r *repl) queueMessage(ctx context.Context, s string) {
+	if r.goal.running() && strings.TrimSpace(s) == "/goal" {
+		r.display.Info(r.goal.status())
+		return
+	}
 	blocks, err := submitPrompt(ctx, r.agent, r.display, r.hooks, r.skills, s, s, s)
 	if err != nil {
 		r.display.Error(err.Error())
@@ -502,5 +521,6 @@ func (r *repl) switchSession(swap func()) {
 		agent.RemoveScratchIfEmpty(cur.ID)
 	}
 	swap()
+	r.goal = goalRun{}
 	r.report(r.loadPrompt())
 }

@@ -50,6 +50,7 @@ func init() {
 		{name: "keys", help: "key bindings", short: "show key bindings", run: func(r *repl, _ string) { r.display.Info(keysText) }},
 		{name: "status", help: "model, effort, profile, mode, context, session id and file", short: "show the current session status", run: func(r *repl, _ string) { r.display.Info(r.status()) }},
 		{name: "config", args: "[setting]", help: "config file, external tools and settings; switch a setting and save it (picker without a name)", short: "show the config and switch settings", run: (*repl).configCmd},
+		{name: "goal", args: "[objective]", help: "automatically pursue an objective; omit it to show progress, Ctrl-C or Esc to stop", short: "automatically pursue an objective", run: (*repl).goalCmd},
 		{name: "clear", help: "start a new session", short: "start a new session", run: func(r *repl, _ string) { r.clear() }},
 		{name: "usage", help: "spend of this session (with its subagents), each of the last 7 days and the last 30 days, by model and by project, from all session files; cost the provider reported is exact (OpenRouter), the rest is estimated (~) from models.dev prices, refreshed daily; models it does not list show no price", short: "show spend: session, days, models, projects", run: (*repl).usage},
 		{name: "context", help: "show what takes space in the context", short: "show what takes space in the context", run: func(r *repl, _ string) { r.display.Info(r.agent.ContextReport()) }},
