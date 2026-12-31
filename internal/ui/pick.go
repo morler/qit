@@ -102,7 +102,7 @@ func (e *Editor) Pick(list PickList, opts PickOptions) (i int, ok, completed boo
 		k := in.key()
 		if opts.OnSpace != nil && k.Kind == KeyRune && unicode.IsSpace(k.Rune) {
 			if i, ok := st.selected(); ok && len(st.query) > 0 {
-				return i, true, false
+				return i, true, true
 			}
 			opts.OnSpace(string(st.query))
 			return -1, false, false

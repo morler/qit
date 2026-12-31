@@ -136,21 +136,26 @@ func quotePath(p string) string {
 	return "'" + p + "'"
 }
 
-func (r *repl) pickComplete(prompt string, items []pickItem, erased *bool) (string, bool, bool) {
+func (r *repl) pickComplete(prompt string, items []pickItem, erased *bool, onSpace func(string)) (string, bool, bool) {
 	cfg := r.agent.Config()
-	return pickOrComplete(r.runTTY, r.editor, cfg.Picker, cfg.Picker, prompt, items, ui.PickOptions{OnErase: func() { *erased = true }})
+	return pickOrComplete(r.runTTY, r.editor, cfg.Picker, cfg.Picker, prompt, items, ui.PickOptions{
+		OnErase: func() { *erased = true },
+		OnSpace: onSpace,
+	})
 }
 
 func (r *repl) slashPicker() (string, bool) {
 	erased := false
-	name, ok, completed := r.pickComplete("/", pickerItems(), &erased)
+	draft := "/"
+	name, ok, completed := r.pickComplete("/", pickerItems(), &erased, func(query string) {
+		draft += query + " "
+	})
 	switch {
 	case erased:
 		return "", false
 	case !ok:
-		return "/", false
-	}
-	if completed {
+		return draft, false
+	case completed:
 		return "/" + name + " ", false
 	}
 	if c := findCommand(name); c != nil && c.pickArg != nil {
@@ -175,7 +180,7 @@ func (r *repl) pickSkill() (string, bool) {
 		return "", false
 	}
 	erased := false
-	s, ok, _ := r.pickComplete("skill ", items, &erased)
+	s, ok, _ := r.pickComplete("skill ", items, &erased, nil)
 	switch {
 	case erased:
 		return "/skills", false
@@ -187,7 +192,7 @@ func (r *repl) pickSkill() (string, bool) {
 
 func (r *repl) pickArg(cmd string, items []pickItem) (string, bool) {
 	erased := false
-	v, ok, completed := r.pickComplete(cmd+" ", items, &erased)
+	v, ok, completed := r.pickComplete(cmd+" ", items, &erased, nil)
 	switch {
 	case erased:
 		return "/" + cmd, false

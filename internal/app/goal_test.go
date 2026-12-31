@@ -14,6 +14,36 @@ import (
 	"github.com/morler/qit/internal/ui"
 )
 
+func TestGoalObjectiveAfterSlashPicker(t *testing.T) {
+	r, _ := testRepl(t, config.Config{Model: "m", Picker: "builtin"}, scripted())
+	for _, c := range "goal" {
+		r.editor.T.Keys <- ui.Key{Kind: ui.KeyRune, Rune: c}
+	}
+	r.editor.T.Keys <- ui.Key{Kind: ui.KeyEnter}
+	if line, submit := r.slashPicker(); line != "/goal" || !submit {
+		t.Fatalf("bare goal should submit: line %q, submit %v", line, submit)
+	}
+
+	const objective = "运行全部测试"
+	for _, c := range "goal " + objective {
+		r.editor.T.Keys <- ui.Key{Kind: ui.KeyRune, Rune: c}
+	}
+	r.editor.T.Keys <- ui.Key{Kind: ui.KeyEnter}
+	r.editor.T.Keys <- ui.Key{Kind: ui.KeyEOF}
+	draft, submit := r.slashPicker()
+	if draft != "/goal " || submit {
+		t.Fatalf("space should return to the editor: draft %q, submit %v", draft, submit)
+	}
+	line, err := r.editor.ReadLine("❯ ", draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.handleInput(line)
+	if r.goal.objective != objective {
+		t.Fatalf("objective = %q, want %q", r.goal.objective, objective)
+	}
+}
+
 func TestGoalProgressAndStopConditions(t *testing.T) {
 	for _, tc := range []struct {
 		name, last, result string
